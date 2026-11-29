@@ -1,6 +1,7 @@
 package io.vpndetection;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -26,6 +27,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * The client's own JDK transport against a real local server. The stubs elsewhere answer whatever
@@ -35,6 +37,10 @@ class TransportTest {
     private final CountDownLatch release = new CountDownLatch(1);
     private final ExecutorService handlers = Executors.newCachedThreadPool();
     private final List<String> authorizations = new CopyOnWriteArrayList<>();
+    private final AtomicInteger spentLookups = new AtomicInteger();
+    private final AtomicInteger spentBatches = new AtomicInteger();
+    private static final String SPENT = "lookups without an API key are used up for today; a free key answers on:"
+            + " https://app.vpndetection.io/auth/signup";
     private HttpServer server;
 
     @BeforeEach
@@ -115,6 +121,42 @@ class TransportTest {
         }
     }
 
+    // A 429 without Retry-After is a keyless lookup past its address's allowance for the day: the
+    // API's word is final, so it is sent once with retries on, whatever the call.
+    @Test
+    void aLookupPastTheDaysAllowanceIsSentOnceAndReachesTheCallerAsQuotaExceeded() {
+        try (VPNDetection client = VPNDetection.builder()
+                .baseUrl("http://127.0.0.1:" + server.getAddress().getPort())
+                .cacheEnabled(false)
+                .retries(2)
+                .build()) {
+            VPNDetectionException e = assertThrows(VPNDetectionException.class, () -> client.lookup("6.6.6.6"));
+
+            assertEquals(ErrorKind.QUOTA_EXCEEDED, e.kind());
+            assertFalse(e.retryable());
+            assertEquals(SPENT, e.getMessage());
+            assertEquals(1, spentLookups.get(), "a spent allowance was sent again");
+        }
+    }
+
+    @Test
+    void aBatchPastTheDaysAllowanceIsSentOnceAndEveryAddressCarriesQuotaExceeded() {
+        try (VPNDetection client = VPNDetection.builder()
+                .baseUrl("http://127.0.0.1:" + server.getAddress().getPort())
+                .cacheEnabled(false)
+                .retries(2)
+                .build()) {
+            BatchResult entry = client.lookupBatch(List.of("6.6.6.6")).get("6.6.6.6");
+
+            assertFalse(entry.isSuccess());
+            VPNDetectionException e = entry.error().orElseThrow();
+            assertEquals(ErrorKind.QUOTA_EXCEEDED, e.kind());
+            assertFalse(e.retryable());
+            assertEquals(SPENT, e.getMessage());
+            assertEquals(1, spentBatches.get(), "a spent allowance was sent again");
+        }
+    }
+
     private VPNDetection clientWithTimeout(Duration timeout) {
         return VPNDetection.builder()
                 .baseUrl("http://127.0.0.1:" + server.getAddress().getPort())
@@ -135,7 +177,8 @@ class TransportTest {
         assertTrue(took < 5000, "took " + took + "ms, past the bound");
     }
 
-    // 1.1.1.1 is served, notanip is refused, 8.8.8.8 and the token endpoint stall half way through
+    // 1.1.1.1 is served, 6.6.6.6 and the batch are past the day's allowance with no Retry-After,
+    // notanip is refused, 8.8.8.8 and the token endpoint stall half way through
     // their bodies, 7.7.7.7 trickles its body a byte every 20 ms, and 9.9.9.9 stalls before its
     // headers, each until the test is over.
     private void answer(HttpExchange exchange) throws IOException {
@@ -147,6 +190,14 @@ class TransportTest {
                 case "/1.1.1.1":
                     authorizations.add(String.valueOf(exchange.getRequestHeaders().getFirst("Authorization")));
                     write(exchange, out, 200, "{\"ip\": \"1.1.1.1\", \"is_vpn\": true}");
+                    break;
+                case "/6.6.6.6":
+                    spentLookups.incrementAndGet();
+                    write(exchange, out, 429, "{\"error\": \"" + SPENT + "\"}");
+                    break;
+                case "/batch":
+                    spentBatches.incrementAndGet();
+                    write(exchange, out, 429, "{\"error\": \"" + SPENT + "\"}");
                     break;
                 case "/notanip":
                     write(exchange, out, 400, "{\"error\": \"not a valid IP address\"}");
