@@ -21,8 +21,9 @@ final class Tiers {
      * the first paid tier serves strictly more than no key; every paid plan answers the same
      * fields, so a higher paid tier only keeps what the one under it serves. The free rung's key
      * is on the free plan: its answer has every field on its organization's first lookups of the UTC
-     * day and the basics after, {@code trial_expired} saying which, so it promises nothing and is
-     * never the rung a later one is compared against.
+     * day and the basics after, {@code cap_reached} saying which and the client raising {@code
+     * quota_exceeded} for the second, so it promises nothing and is never the rung a later one is
+     * compared against.
      *
      * <p>Field COUNTS are deliberately absent. Pinning "starter answers seven fields" turns a
      * pricing change into a red SDK build; the relation between the tiers is what the client

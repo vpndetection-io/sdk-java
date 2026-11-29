@@ -64,13 +64,12 @@ class LookupTest {
         String belowTier = null;
         Set<String> below = null;
         for (Rung rung : Tiers.observable()) {
-            // trial_expired marks a free key's answers, and no other: it is not a field a tier
-            // serves.
+            // cap_reached marks a key's answers, and no other: it is not a field a tier serves.
             Set<String> fields = new LinkedHashSet<>(Staging.answerFor(rung).raw().keySet());
-            fields.remove("trial_expired");
-            // A free key's basics lack is_vpn, which the rung below answers: the relation holds
-            // with that one member exempt, and only where trial_expired says so.
-            boolean basics = Boolean.TRUE.equals(Staging.answerFor(rung).raw().get("trial_expired"));
+            fields.remove("cap_reached");
+            // A capped answer's basics lack is_vpn, which the rung below answers: the relation holds
+            // with that one member exempt, and only where cap_reached says so.
+            boolean basics = Boolean.TRUE.equals(Staging.answerFor(rung).raw().get("cap_reached"));
             System.out.println(rung.tier() + ": " + fields.size() + " fields");
             if (below != null) {
                 for (String field : below) {
@@ -99,13 +98,36 @@ class LookupTest {
         skipUnlessObservable(Tiers.free());
         Map<String, Object> raw = Staging.answerFor(Tiers.free()).raw();
 
-        Boolean expired = assertInstanceOf(Boolean.class, raw.get("trial_expired"),
-                "a free-plan key answers trial_expired");
+        Boolean capped = assertInstanceOf(Boolean.class, raw.get("cap_reached"),
+                "a free-plan key answers cap_reached");
         // The organization's answers are in full on its first lookups of the UTC day and the
         // basics after: which half a run sees depends on the day's count.
-        assertEquals(!expired, raw.containsKey("is_hosting"),
+        assertEquals(!capped, raw.containsKey("is_hosting"),
                 "is_hosting is served exactly while the day's full answers last");
-        assertTrue(expired || raw.containsKey("is_vpn"), "is_vpn is served unless trial_expired is true");
+        assertTrue(capped || raw.containsKey("is_vpn"), "is_vpn is served unless cap_reached is true");
+    }
+
+    // Staging's free key may be past its day: the call then raises quota_exceeded, status 200, never
+    // retried, with the basics as its result, where a full answer comes back as a Result.
+    @Test
+    void aFreePlanKeysLookupIsFullOrRaisesQuotaExceededWithTheBasics() {
+        skipUnlessObservable(Tiers.free());
+        Probe probe = Staging.clientFor(Tiers.free());
+        try {
+            Result result = probe.client().lookup(Staging.PROBE);
+
+            assertEquals(Optional.of(false), result.capReached(), "a lookup that returns is a full answer");
+            assertTrue(result.isHosting().isPresent(), "a full answer carries every field");
+        } catch (VPNDetectionException capped) {
+            assertEquals(ErrorKind.QUOTA_EXCEEDED, capped.kind());
+            assertEquals(Optional.of(200), capped.statusCode());
+            assertFalse(capped.retryable());
+            Result basics = capped.result().orElseThrow(
+                    () -> new AssertionError("a capped answer's error carries it as its result: " + capped));
+            assertEquals(Optional.of(true), basics.capReached());
+            assertTrue(basics.isVpn().isEmpty(), "the basics carry no is_vpn, and it reads empty");
+            assertEquals(1, probe.recorder().facts().size(), "never retried");
+        }
     }
 
     @Test
@@ -134,12 +156,17 @@ class LookupTest {
 
         LinkedHashMap<String, BatchResult> got = probe.client().lookupBatch(List.of(Staging.PROBE));
 
-        assertTrue(got.get(Staging.PROBE).isSuccess(), "a free-plan key's batch of one failed: " + got.get(Staging.PROBE));
-        // Read off the wire, since the client this suite resolves may predate the member.
+        // A full answer, or the entry's error where the key is past its day's full answers: its
+        // quota_exceeded carries the basics as its result.
+        BatchResult entry = got.get(Staging.PROBE);
+        assertTrue(entry.isSuccess() || entry.error().orElseThrow().kind() == ErrorKind.QUOTA_EXCEEDED
+                        && entry.error().get().result().isPresent(),
+                "a free-plan key's batch of one failed: " + entry);
+        // Read off the wire, since the typed answer of a capped entry is its error.
         Map<String, Object> served = Staging.jsonBody(probe.recorder(), "/batch");
         Object answer = served.get("results") instanceof Map<?, ?> results ? results.get(Staging.PROBE) : null;
-        assertTrue(answer instanceof Map<?, ?> fields && fields.get("trial_expired") instanceof Boolean,
-                "the answer carries trial_expired");
+        assertTrue(answer instanceof Map<?, ?> fields && fields.get("cap_reached") instanceof Boolean,
+                "the answer carries cap_reached");
     }
 
     @Test
@@ -177,7 +204,7 @@ class LookupTest {
 
         assertEquals(List.of(), probe.recorder().facts(), "the bogon path reached the network");
         assertTrue(result.isBogon());
-        assertFalse(result.isVpn());
+        assertEquals(Optional.of(false), result.isVpn());
         assertTrue(Bogon.isBogon("10.0.0.1"), "the standalone form must agree");
         // A bogon answers the WIDEST shape whatever the plan: every flag present and false, every
         // detail object present and empty. It is the one answer nobody should read a plan from.
