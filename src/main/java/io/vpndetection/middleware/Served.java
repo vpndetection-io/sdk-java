@@ -29,7 +29,11 @@ final class Served {
     static Map<String, Object> of(Result result) {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("ip", result.ip());
-        out.put("is_vpn", result.isVpn());
+        // Absent from a free key's answer past its day's full answers, where isVpn() reads false: a
+        // condition on it is a plan gap there, never a false.
+        if (result.raw().getIsVpn() != null) {
+            out.put("is_vpn", result.isVpn());
+        }
         put(out, "is_hosting", result.isHosting());
         put(out, "is_relay", result.isRelay());
         put(out, "is_tor", result.isTor());

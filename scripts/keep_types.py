@@ -12,11 +12,13 @@ Usage: keep_types.py <pinned spec> <edited copy>
 import re
 import sys
 
-# Members the spec listed as required through 2026.11.25 and no longer lists from 2026.11.26, since
-# a plan without them leaves them out. The model keeps each required, so RequiredMembers.PLAN_MEMBERS
+# Members the spec listed as required and no longer lists, since a plan without them leaves them out:
+# the AS's type from 2026.11.26, and is_vpn from 2026.11.28, which a free key past its organization's
+# full answers for the day does not get. The model keeps each required, so RequiredMembers.PLAN_MEMBERS
 # lists them: the decoder accepts an answer without one, and a test holds the two tables together.
 PLAN_MEMBERS = [
     ("Asn", "type"),
+    ("LookupResponse", "is_vpn"),
 ]
 
 

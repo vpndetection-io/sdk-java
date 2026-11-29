@@ -129,9 +129,8 @@ final class UnreadableAnswerTest {
             for (String member : each.subList(2, each.size())) {
                 for (boolean drop : new boolean[] {true, false}) {
                     // A plan's to leave out (RequiredMembers.PLAN_MEMBERS), so only null refuses it;
-                    // KeylessAnswerTest reads the answer without it.
-                    if (drop && RequiredMembers.PLAN_MEMBERS.get(io.vpndetection.model.Asn.class).contains(member)
-                            && each.get(1).equals("/asn")) {
+                    // KeylessAnswerTest and BasicsAnswerTest read the answer without it.
+                    if (drop && leftOutByAPlan(each.get(0), each.get(1), member)) {
                         continue;
                     }
                     JsonNode body = MAPPER.readTree(WHOLE.get(path));
@@ -146,6 +145,14 @@ final class UnreadableAnswerTest {
                 }
             }
         }
+    }
+
+    // The model a case's holder is: a lookup's answer at its root and its AS under /asn.
+    private static boolean leftOutByAPlan(String path, String holder, String member) {
+        Class<?> model = holder.equals("/asn") ? io.vpndetection.model.Asn.class
+                : holder.isEmpty() && (path.equals("8.8.8.8") || path.equals("myip"))
+                        ? io.vpndetection.model.LookupResponse.class : null;
+        return model != null && RequiredMembers.PLAN_MEMBERS.getOrDefault(model, List.of()).contains(member);
     }
 
     /**
@@ -443,7 +450,8 @@ final class UnreadableAnswerTest {
             }
         }
         String whole = "{\"ip\": \"1.1.1.1\", \"is_vpn\": false}";
-        for (String entry : List.of("{}", "null", "[]", "\"x\"", "{\"ip\": \"8.8.8.8\"}",
+        // An entry with an ip alone is the basics, which BasicsAnswerTest reads, so none is listed.
+        for (String entry : List.of("{}", "null", "[]", "\"x\"",
                 "{\"ip\": \"8.8.8.8\", \"is_vpn\": \"yes\"}",
                 "{\"ip\": \"8.8.8.8\", \"is_vpn\": true, \"vpn\": {\"provider\": 3}}")) {
             String body = "{\"results\": {\"8.8.8.8\": " + entry + ", \"1.1.1.1\": " + whole + "}, \"errors\": {}}";
@@ -497,7 +505,8 @@ final class UnreadableAnswerTest {
         Map<String, Set<String>> accepted = new java.util.TreeMap<>();
         RequiredMembers.PLAN_MEMBERS.forEach((model, members) ->
                 accepted.put(model.getSimpleName(), new TreeSet<>(members)));
-        assertEquals(Map.of("Asn", Set.of("type")), kept, "keep_types.py's list");
+        assertEquals(Map.of("Asn", Set.of("type"), "LookupResponse", Set.of("is_vpn")), kept,
+                "keep_types.py's list");
         assertEquals(kept, accepted);
     }
 

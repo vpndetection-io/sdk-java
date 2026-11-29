@@ -137,7 +137,13 @@ public final class Result {
         return raw.getIp();
     }
 
-    /** Whether the address is VPN infrastructure. Every plan includes this. */
+    /**
+     * Whether the address is VPN infrastructure. Every answer carries it but a free key's past its
+     * organization's full answers for the day, when {@link #trialExpired()} is true: it is absent
+     * there, and this reads {@code false}, which then means "not in this answer", never "not a VPN".
+     * {@code raw().getIsVpn()} is null for an answer without it, and is the answer's own word
+     * otherwise.
+     */
     public boolean isVpn() {
         return Boolean.TRUE.equals(raw.getIsVpn());
     }

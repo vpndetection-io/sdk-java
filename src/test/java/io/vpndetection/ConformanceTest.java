@@ -2,6 +2,7 @@ package io.vpndetection;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -254,6 +255,13 @@ class ConformanceTest {
                     });
                 }
                 for (JsonNode absent : orEmpty(expect.get("absent"))) {
+                    if (absent.asText().equals("is_vpn")) {
+                        // A plain boolean: it reads false, and the answer keeps it among the members
+                        // the wire left out, as the model holds it null, like asn.type below.
+                        assertFalse(r.isVpn(), name + ": an absent is_vpn reads false");
+                        assertNull(r.raw().getIsVpn(), name + ": is_vpn is among the members the wire left out");
+                        continue;
+                    }
                     assertTrue(member(r, absent.asText()).isEmpty(),
                             name + ": " + absent.asText() + " must be ABSENT, not false");
                 }
@@ -526,12 +534,12 @@ class ConformanceTest {
             assertEquals(LocalDate.parse(want.get("last_seen").asText()), bot.getLastSeen());
         }
 
-        JsonNode unlimited = lookupCase("unlimited-bot").get("body");
-        http = StubHttpClient.of(Map.of(ip, StubHttpClient.Route.ok(MAPPER.writeValueAsString(unlimited))));
+        JsonNode free = lookupCase("free-bot").get("body");
+        http = StubHttpClient.of(Map.of(ip, StubHttpClient.Route.ok(MAPPER.writeValueAsString(free))));
         try (VPNDetection client = clientOn(http).build()) {
             Result result = client.lookup(ip);
-            assertEquals(Optional.empty(), result.isBot(), "Unlimited's is_bot is absent, never false");
-            assertEquals(Optional.empty(), result.bot(), "Unlimited's bot is absent, never empty");
+            assertEquals(Optional.empty(), result.isBot(), "the free plan's is_bot is absent, never false");
+            assertEquals(Optional.empty(), result.bot(), "the free plan's bot is absent, never empty");
         }
     }
 

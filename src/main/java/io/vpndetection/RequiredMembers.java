@@ -77,7 +77,7 @@ final class RequiredMembers extends BeanDeserializerModifier {
      * {@code @Nonnull} fields. An envelope needs only the member its call returns.
      */
     static final Map<Class<?>, List<String>> MEMBERS = Map.ofEntries(
-            Map.entry(LookupResponse.class, List.of("ip", "is_vpn")),
+            Map.entry(LookupResponse.class, List.of("ip")),
             Map.entry(Location.class, List.of("continent", "continent_name", "country", "country_name", "timezone",
                     "currency_code", "currency_name", "currency_symbol", "flag_emoji", "flag_unicode")),
             Map.entry(Asn.class, List.of("asn", "name", "domain", "prefix", "country", "rpki_status")),
@@ -103,13 +103,16 @@ final class RequiredMembers extends BeanDeserializerModifier {
             Map.entry(Download.class, List.of("dataset_id", "format", "outcome", "sample", "open", "created")));
 
     /**
-     * The members a plan may leave out, by model: the spec listed each as required through 2026.11.25
-     * and no longer does, since a plan that lacks one answers without it (Unlimited's, for the AS's
-     * {@code type}). {@code scripts/keep_types.py} keeps each required in the models, so no generated
-     * type moves before a major; the decoder accepts an answer without one, which reads null, and
-     * still refuses one that carries it as null or as the wrong type.
+     * The members a plan may leave out, by model: the spec listed each as required and no longer
+     * does, since a plan that lacks one answers without it (the free plan's, for the AS's
+     * {@code type}, and a free key past its organization's full answers for the day, for a lookup's
+     * {@code is_vpn}). {@code scripts/keep_types.py} keeps each required in the models, so no
+     * generated type moves before a major; the decoder accepts an answer without one, which reads
+     * null, and still refuses one that carries it as null or as the wrong type.
      */
-    static final Map<Class<?>, List<String>> PLAN_MEMBERS = Map.of(Asn.class, List.of("type"));
+    static final Map<Class<?>, List<String>> PLAN_MEMBERS = Map.of(
+            Asn.class, List.of("type"),
+            LookupResponse.class, List.of("is_vpn"));
 
     /** The members whose entries the spec types as objects, by model, which no generated type checks. */
     static final Map<Class<?>, String> OBJECT_ROWS = Map.of(DatabaseMetadata.class, "sample");

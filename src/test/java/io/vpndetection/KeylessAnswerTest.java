@@ -22,7 +22,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * What a lookup without a key reads. Unlimited's answer carries the AS's country and RPKI status
+ * What a lookup without a key reads. The free plan's answer carries the AS's country and RPKI status
  * and no {@code type}, which is a paid plan's, and no {@code is_bot}: 6.13.0 refused the answer
  * without the type as a retried server error, so every keyless lookup failed once the API stopped
  * sending it. The answers are the corpus's own, from a public address, since a bogon is answered
@@ -33,13 +33,13 @@ final class KeylessAnswerTest {
     private static final String IP = "146.70.116.130";
 
     /** The corpus's keyless answer, a deep copy each call. */
-    private static ObjectNode unlimited() throws IOException {
+    private static ObjectNode keyless() throws IOException {
         for (JsonNode c : MAPPER.readTree(Path.of("testdata", "testdata.json").toFile()).get("lookup")) {
-            if (c.get("name").asText().equals("unlimited-location-asn")) {
+            if (c.get("name").asText().equals("free-location-asn")) {
                 return c.get("body").deepCopy();
             }
         }
-        throw new AssertionError("the corpus has no unlimited-location-asn case");
+        throw new AssertionError("the corpus has no free-location-asn case");
     }
 
     private static StubHttpClient serving(JsonNode body) {
@@ -48,7 +48,7 @@ final class KeylessAnswerTest {
 
     @Test
     void aLookupReadsAnAnswerWithoutTheAsnsType() throws IOException {
-        ObjectNode body = unlimited();
+        ObjectNode body = keyless();
         assertFalse(body.get("asn").has("type"), "the corpus's keyless answer has no AS type");
         StubHttpClient http = serving(body);
         try (VPNDetection client = VPNDetection.builder().httpClient(http).build()) {
@@ -61,13 +61,13 @@ final class KeylessAnswerTest {
             assertEquals("valid", result.asn().orElseThrow().getRpkiStatus());
             assertNull(result.asn().orElseThrow().getType(), "the wire left the type out");
             assertEquals(1, http.calls.size(), "an answer that reads is not retried");
-            assertTrue(result.isBot().isEmpty(), "Unlimited's is_bot is absent, never false");
+            assertTrue(result.isBot().isEmpty(), "the free plan's is_bot is absent, never false");
         }
     }
 
     @Test
     void aTypeTheAnswerServesStillReadsAsServed() throws IOException {
-        ObjectNode body = unlimited();
+        ObjectNode body = keyless();
         ((ObjectNode) body.get("asn")).put("type", "hosting");
         try (VPNDetection client = VPNDetection.builder().httpClient(serving(body)).build()) {
             assertEquals("hosting", client.lookup(IP).asn().orElseThrow().getType());
@@ -77,7 +77,7 @@ final class KeylessAnswerTest {
     @Test
     void aTypeThatIsNullOrNotAStringIsStillARetriedServerError() throws IOException {
         for (String type : List.of("null", "5", "1.5", "true", "{}", "[]", "[\"hosting\"]")) {
-            ObjectNode body = unlimited();
+            ObjectNode body = keyless();
             ((ObjectNode) body.get("asn")).set("type", MAPPER.readTree(type));
             StubHttpClient http = serving(body);
             try (VPNDetection client = VPNDetection.builder().httpClient(http).retries(1).build()) {
@@ -91,8 +91,8 @@ final class KeylessAnswerTest {
 
     @Test
     void aBatchEntryWithoutTheTypeReadsAndOneWithANullTypeIsThatAddressesFailure() throws IOException {
-        ObjectNode lean = unlimited();
-        ObjectNode broken = unlimited();
+        ObjectNode lean = keyless();
+        ObjectNode broken = keyless();
         broken.put("ip", "8.8.8.8");
         ((ObjectNode) broken.get("asn")).putNull("type");
         StubHttpClient http = StubHttpClient.of(Map.of(
@@ -133,7 +133,7 @@ final class KeylessAnswerTest {
     @Test
     void aConditionOnTheAsnsTypeNeverMatchesAKeylessAnswerAndIsReportedByItsPath() throws IOException {
         List<String> warnings = new ArrayList<>();
-        StubHttpClient http = serving(unlimited());
+        StubHttpClient http = serving(keyless());
         Core<String> core = core(http, Map.of("asn", Map.of("type", "hosting")), Options.OnMissingField.WARN,
                 warnings);
 
@@ -147,7 +147,7 @@ final class KeylessAnswerTest {
     // The client's cache hands the second request the first's answer, and it still lacks the type.
     @Test
     void aCachedKeylessAnswerStillLacksTheTypeForTheNextRequest() throws IOException {
-        StubHttpClient http = serving(unlimited());
+        StubHttpClient http = serving(keyless());
         Core<String> core = core(http, Map.of("asn", Map.of("type", "hosting", "country", "US")),
                 Options.OnMissingField.THROW, new ArrayList<>());
 
@@ -161,7 +161,7 @@ final class KeylessAnswerTest {
     @Test
     void aConditionOnIsBotNeverMatchesAKeylessAnswerAndIsReportedMissing() throws IOException {
         List<String> warnings = new ArrayList<>();
-        Core<String> core = core(serving(unlimited()), Map.of("is_bot", true), Options.OnMissingField.WARN,
+        Core<String> core = core(serving(keyless()), Map.of("is_bot", true), Options.OnMissingField.WARN,
                 warnings);
 
         assertFalse(core.evaluate(IP).isBlocked());
@@ -174,7 +174,7 @@ final class KeylessAnswerTest {
     @Test
     void theSameConditionBlocksAnAnswerThatServesTheType() throws IOException {
         List<String> warnings = new ArrayList<>();
-        ObjectNode body = unlimited();
+        ObjectNode body = keyless();
         ((ObjectNode) body.get("asn")).put("type", "hosting");
         Core<String> core = core(serving(body), Map.of("asn", Map.of("type", "hosting")),
                 Options.OnMissingField.THROW, warnings);

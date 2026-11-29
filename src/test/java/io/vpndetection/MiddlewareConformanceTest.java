@@ -80,7 +80,7 @@ class MiddlewareConformanceTest {
             {"paid-anycast-web-dns-resolver", "{\"is_anycast\":true,\"is_web\":true}"},
             {"paid-anycast-web-dns-resolver", "{\"dns_resolver\":{\"port\":53}}"},
             {"paid-satellite", "{\"is_satellite\":true}"},
-            {"unlimited-anycast-hostname", "{\"hostname\":[\"dns.google\",\"one.one.one.one\"]}"},
+            {"free-anycast-hostname", "{\"hostname\":[\"dns.google\",\"one.one.one.one\"]}"},
             {"paid-verified-bot", "{\"is_bot\":true}"},
             {"paid-verified-bot", "{\"bot\":{\"verified\":true}}"},
         };
