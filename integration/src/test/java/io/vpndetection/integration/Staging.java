@@ -54,8 +54,9 @@ final class Staging {
      * The wire name of every tier-gated field, mapped to the accessor the client puts it on. That
      * pairing is what lets one assertion talk about the wire and the binding at once.
      *
-     * <p>{@code ip} and {@code is_vpn} are absent on purpose: they are on every plan, so they are
-     * never the subject of an absent-versus-false question.
+     * <p>{@code ip} and {@code is_vpn} are absent on purpose: {@code ip} is on every answer, and
+     * {@code is_vpn} on every answer but a free key's basics, where {@code isVpn()} reads
+     * {@code false}, so neither is the subject of an absent-versus-false question.
      */
     static final Map<String, Function<Result, Optional<?>>> ACCESSORS = accessors();
 
@@ -119,8 +120,16 @@ final class Staging {
         String tier = answer.rung().tier();
 
         assertInstanceOf(String.class, raw.get("ip"), tier + ": ip is on every plan");
-        assertInstanceOf(Boolean.class, raw.get("is_vpn"), tier + ": is_vpn is on every plan");
-        assertEquals(raw.get("is_vpn"), result.isVpn(), tier + ": is_vpn was decoded into something else");
+        // On every answer but a free key's past its organization's full answers for the day, which
+        // says so with trial_expired true; there isVpn() reads false, never a verdict.
+        if (raw.containsKey("is_vpn")) {
+            assertInstanceOf(Boolean.class, raw.get("is_vpn"), tier + ": is_vpn is a boolean");
+            assertEquals(raw.get("is_vpn"), result.isVpn(), tier + ": is_vpn was decoded into something else");
+        } else {
+            assertEquals(Boolean.TRUE, raw.get("trial_expired"),
+                    tier + ": is_vpn is absent from an answer that is not a free key's basics");
+            assertFalse(result.isVpn(), tier + ": an absent is_vpn must read false");
+        }
 
         ACCESSORS.forEach((field, accessor) -> {
             Optional<?> held = accessor.apply(result);

@@ -19,10 +19,10 @@ final class Tiers {
      *
      * <p>{@code widens} is what the rung promises against whichever observable rung sits below it:
      * the first paid tier serves strictly more than no key; every paid plan answers the same
-     * fields, so a higher paid tier only keeps what the one under it serves. The trial rung's key
-     * is on the free plan: its answer is a paid one while its organization's trial of every field
-     * lasts, and Unlimited's after, so it promises nothing and is never the rung a later one is
-     * compared against.
+     * fields, so a higher paid tier only keeps what the one under it serves. The free rung's key
+     * is on the free plan: its answer has every field on its organization's first lookups of the UTC
+     * day and the basics after, {@code trial_expired} saying which, so it promises nothing and is
+     * never the rung a later one is compared against.
      *
      * <p>Field COUNTS are deliberately absent. Pinning "starter answers seven fields" turns a
      * pricing change into a red SDK build; the relation between the tiers is what the client
@@ -32,7 +32,7 @@ final class Tiers {
 
     static final List<Rung> RUNGS = List.of(
             new Rung("unauth", null, false),
-            new Rung("trial", "VPNDETECTION_STAGING_KEY_FREE", false),
+            new Rung("free", "VPNDETECTION_STAGING_KEY_FREE", false),
             new Rung("starter", "VPNDETECTION_STAGING_KEY_STARTER", true),
             new Rung("scale", "VPNDETECTION_STAGING_KEY_SCALE", false),
             new Rung("max", "VPNDETECTION_STAGING_KEY_MAX", false));
@@ -41,8 +41,8 @@ final class Tiers {
         return RUNGS.get(0);
     }
 
-    /** A key on the free plan, with its trial of every field. */
-    static Rung trial() {
+    /** A key on the free plan, whose answer is full or the basics by its organization's lookups that day. */
+    static Rung free() {
         return RUNGS.get(1);
     }
 

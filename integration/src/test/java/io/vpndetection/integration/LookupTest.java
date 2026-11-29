@@ -64,13 +64,19 @@ class LookupTest {
         String belowTier = null;
         Set<String> below = null;
         for (Rung rung : Tiers.observable()) {
-            // trial_expired marks a trial key's answers, and no other: it is not a field a tier
+            // trial_expired marks a free key's answers, and no other: it is not a field a tier
             // serves.
             Set<String> fields = new LinkedHashSet<>(Staging.answerFor(rung).raw().keySet());
             fields.remove("trial_expired");
+            // A free key's basics lack is_vpn, which the rung below answers: the relation holds
+            // with that one member exempt, and only where trial_expired says so.
+            boolean basics = Boolean.TRUE.equals(Staging.answerFor(rung).raw().get("trial_expired"));
             System.out.println(rung.tier() + ": " + fields.size() + " fields");
             if (below != null) {
                 for (String field : below) {
+                    if (basics && field.equals("is_vpn")) {
+                        continue;
+                    }
                     assertTrue(fields.contains(field),
                             rung.tier() + " drops a field " + belowTier + " serves");
                 }
@@ -81,7 +87,7 @@ class LookupTest {
                             rung.tier() + " answers no more fields than " + belowTier);
                 }
             }
-            if (!rung.tier().equals("trial")) {
+            if (!rung.tier().equals("free")) {
                 belowTier = rung.tier();
                 below = fields;
             }
@@ -89,21 +95,23 @@ class LookupTest {
     }
 
     @Test
-    void aFreePlanKeysAnswerIsAPaidOneOrUnlimitedsAndSaysWhich() {
-        skipUnlessObservable(Tiers.trial());
-        Map<String, Object> raw = Staging.answerFor(Tiers.trial()).raw();
+    void aFreePlanKeysAnswerIsFullOrTheBasicsAndSaysWhich() {
+        skipUnlessObservable(Tiers.free());
+        Map<String, Object> raw = Staging.answerFor(Tiers.free()).raw();
 
         Boolean expired = assertInstanceOf(Boolean.class, raw.get("trial_expired"),
                 "a free-plan key answers trial_expired");
-        // The organization's answers are in full while its trial of every field lasts, and
-        // Unlimited's after: which half a run sees depends on when it runs.
-        assertEquals(!expired, raw.containsKey("is_hosting"), "is_hosting is served exactly while the trial lasts");
+        // The organization's answers are in full on its first lookups of the UTC day and the
+        // basics after: which half a run sees depends on the day's count.
+        assertEquals(!expired, raw.containsKey("is_hosting"),
+                "is_hosting is served exactly while the day's full answers last");
+        assertTrue(expired || raw.containsKey("is_vpn"), "is_vpn is served unless trial_expired is true");
     }
 
     @Test
     void aFreePlanKeysBatchOfTwoIsRefusedAsABadRequestOnce() {
-        skipUnlessObservable(Tiers.trial());
-        Probe probe = Staging.clientFor(Tiers.trial());
+        skipUnlessObservable(Tiers.free());
+        Probe probe = Staging.clientFor(Tiers.free());
 
         LinkedHashMap<String, BatchResult> got = probe.client().lookupBatch(List.of(Staging.PROBE, "8.8.8.8"));
 
@@ -121,8 +129,8 @@ class LookupTest {
 
     @Test
     void aFreePlanKeysBatchOfOneIsAnswered() {
-        skipUnlessObservable(Tiers.trial());
-        Probe probe = Staging.clientFor(Tiers.trial());
+        skipUnlessObservable(Tiers.free());
+        Probe probe = Staging.clientFor(Tiers.free());
 
         LinkedHashMap<String, BatchResult> got = probe.client().lookupBatch(List.of(Staging.PROBE));
 
