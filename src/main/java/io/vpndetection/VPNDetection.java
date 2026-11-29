@@ -282,8 +282,8 @@ public final class VPNDetection implements AutoCloseable {
      * key gets an unauthorized error rather than a partial one.
      *
      * <p>Usage counts against the ALLOWANCE WINDOW - on a paid plan the anniversary of the
-     * subscription, not the calendar month and not the billing period, and on the free plan the
-     * trial - and it is the same number a lookup is gated on. It can lag by a few seconds, because
+     * subscription, not the calendar month and not the billing period, and on the free plan the UTC
+     * day - and it is the same number a lookup is gated on. It can lag by a few seconds, because
      * requests are counted in memory and flushed in aggregate.
      *
      * <p>Deliberately NOT cached: the whole point is what has been spent, and a cached answer is a
@@ -688,12 +688,12 @@ public final class VPNDetection implements AutoCloseable {
         };
     }
 
-    /** The longest an answer past the trial or the overage cap stays cached. */
+    /** The longest an answer past the day's full answers or the overage cap stays cached. */
     static final Duration REDUCED_ANSWER_LIFE = Duration.ofSeconds(60);
 
-    // An answer with Unlimited's fields because the free plan's trial is spent or the overage cap is
-    // reached can change as soon as the organization's trial, plan or cap does, so it is kept a
-    // minute at most rather than the whole TTL. It is still kept, so a busy address is not asked
+    // An answer with the basics because a free key's full answers for the day are used up or the
+    // overage cap is reached can change as soon as the organization's plan or cap does, or the UTC
+    // day turns, so it is kept a minute at most rather than the whole TTL. It is still kept, so a busy address is not asked
     // again on every lookup.
     static Duration lifeOf(Result result, Duration ttl) {
         boolean reduced = result.trialExpired().orElse(false) || result.capReached().orElse(false);
@@ -747,10 +747,11 @@ public final class VPNDetection implements AutoCloseable {
         private Builder() {}
 
         /**
-         * Your API key. Without one a lookup is on Unlimited, the free plan: {@code ip},
-         * {@code is_vpn}, the Tor and relay members, {@code is_anycast}, {@code hostname},
-         * {@code location} and {@code asn}, with no daily or monthly cap. A batch needs a key on a paid plan. The key is trimmed, and one of blanks alone is no
-         * key.
+         * Your API key. Without one the free plan answers each address's first lookups of the day:
+         * {@code ip}, {@code is_vpn}, the Tor and relay members, {@code is_anycast}, {@code hostname},
+         * {@code location} and {@code asn}. A free key answers your organization's first lookups each
+         * day with every field, and the basics with no cap. A batch needs a key on a paid plan. The
+         * key is trimmed, and one of blanks alone is no key.
          *
          * @throws IllegalArgumentException for a key holding a control character or a character
          *     outside ASCII, which no call could send.
@@ -788,7 +789,7 @@ public final class VPNDetection implements AutoCloseable {
         /**
          * How long an answer stays fresh. Default 1 hour. An answer whose {@link
          * Result#trialExpired()} or {@link Result#capReached()} is true stays a minute at most,
-         * since it can change as soon as the organization's trial, plan or cap does.
+         * since it can change as soon as the organization's plan or cap does, or the UTC day turns.
          */
         public Builder cacheTtl(Duration cacheTtl) {
             this.cacheTtl = Objects.requireNonNull(cacheTtl, "cacheTtl");

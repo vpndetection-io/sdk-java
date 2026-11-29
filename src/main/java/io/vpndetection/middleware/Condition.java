@@ -48,15 +48,16 @@ public final class Condition {
 
     /**
      * The members inside an object every plan answers that a plan may leave out, by the object's
-     * name: the AS's {@code type}, a paid plan's, which Unlimited's {@code asn} lacks. The answer
+     * name: the AS's {@code type}, a paid plan's, which the free plan's {@code asn} lacks. The answer
      * reads one as null, and a lookup refuses a {@code null} sent on the wire, so null here is a
      * member the wire left out.
      */
     private static final Map<String, Set<String>> PLAN_MEMBERS = Map.of("asn", Set.of("type"));
 
     /**
-     * The members a condition names that this answer did not carry: a top-level member by its name,
-     * and a member inside {@code asn} that Unlimited leaves out by its path ({@code asn.type}).
+     * The members a condition names that this answer did not carry: a top-level member by its name
+     * ({@code is_vpn} among them, for a free key's answer past its day's full answers), and a member
+     * inside {@code asn} that the free plan leaves out by its path ({@code asn.type}).
      *
      * <p>A field your plan does not include is absent rather than false, so a condition naming one
      * can never match and the block would silently never fire. Gating is per top-level member,

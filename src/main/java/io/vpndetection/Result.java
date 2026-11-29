@@ -370,7 +370,7 @@ public final class Result {
     /**
      * The verdict on the user agent the lookup sent: the agent it names, its kind, and whether this
      * address bears it out ({@code verified}, {@code spoofed}, {@code unverifiable} or {@code
-     * not_bot}). With every field, on a paid plan or the trial. Empty when none was sent, when the
+     * not_bot}). With every field, on a paid plan or a free key's full answers for the day. Empty when none was sent, when the
      * plan leaves it out, and on a bogon, which is answered locally.
      */
     public Optional<UserAgentVerdict> userAgent() {
@@ -378,8 +378,9 @@ public final class Result {
     }
 
     /**
-     * On answers to a key on the free plan only: {@code false} while its organization's trial of
-     * every field lasts, {@code true} once the answer has Unlimited's.
+     * On answers to a key on the free plan only: {@code false} while its organization's lookups of
+     * the UTC day answer every field, {@code true} once those are used up and the answer has the
+     * basics, without {@code is_vpn}.
      */
     public Optional<Boolean> trialExpired() {
         return Optional.ofNullable(raw.getTrialExpired());
@@ -387,8 +388,8 @@ public final class Result {
 
     /**
      * On answers to a key on a paid plan only: {@code false} while the answer has every field,
-     * {@code true} once its organization's overage cap is reached and the answer has Unlimited's.
-     * Lookups answered past the cap are not billed.
+     * {@code true} once its organization's overage cap is reached and the answer has the basics and
+     * {@code is_vpn}. Lookups answered past the cap are not billed.
      */
     public Optional<Boolean> capReached() {
         return Optional.ofNullable(raw.getCapReached());

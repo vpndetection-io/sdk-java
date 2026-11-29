@@ -159,7 +159,7 @@ public final class Core<R> {
         if (agent != null && !result.isBogon() && result.userAgent().isEmpty()) {
             report("allowBots sent the request's User-Agent, and the answer carries no user_agent "
                     + "verdict, so no crawler can be let through: it needs every field, a paid plan "
-                    + "or the trial.");
+                    + "or a free key's full answers for the day.");
         }
         // A crawler the answer verifies is never refused, whatever the condition says. Past the
         // address's bound no agent was sent, so only the address's own operator can vouch for it.

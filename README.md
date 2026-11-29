@@ -25,7 +25,7 @@ Requires Java 17 or newer. HTTP is the JDK's own `java.net.http.HttpClient`, so 
 
 ## Usage
 
-**No API key needed to start.** Unlimited, the free plan, answers `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname`, `location` and `asn` (the AS's country and RPKI status included, its type not), with no daily or monthly cap, with a key or without one. This library reads `is_anycast`, `hostname` and the AS's country and RPKI status from 7.0.0, and an answer without the AS's type too.
+**Lookups need no API key to try**: the free plan answers each address's first lookups of the day without one, with the basics: `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname`, `location` and `asn` (the AS's country and RPKI status included, its type not). A free API key answers your organization's first lookups each day with every field, and the basics with no cap. The Data plan answers every field on every lookup. This library reads `is_anycast`, `hostname` and the AS's country and RPKI status from 7.0.0, and an answer without the AS's type or without `is_vpn` too.
 
 ```java
 import io.vpndetection.Result;
@@ -43,7 +43,7 @@ Build the client once and keep it. It owns a connection pool, a cache and a thre
 
 ### With an API key
 
-A paid plan answers every field: `is_hosting`, `is_cdn` and the four proxy flags as well, the AS's type, and the provider (its ID and its name), confidence and last-seen detail behind each flag; and, read from 7.0.0, `is_bot`, `bot` (whose bot uses the address, what it does and whether its operator vouches for it), `is_carrier`, `is_satellite`, `is_ssh`, `is_smtp`, `is_web`, `is_dns_resolver` and `is_bittorrent` with the detail behind each, the location's region, city, postal code and coordinates, and the address's `company` and `abuse` contact. Its quotas differ only in how many lookups they include, and a free account tries every field. Create a key in the [console](https://app.vpndetection.io), then pass it in:
+A paid plan answers every field on every lookup: `is_hosting`, `is_cdn` and the four proxy flags as well, the AS's type, and the provider (its ID and its name), confidence and last-seen detail behind each flag; and, read from 7.0.0, `is_bot`, `bot` (whose bot uses the address, what it does and whether its operator vouches for it), `is_carrier`, `is_satellite`, `is_ssh`, `is_smtp`, `is_web`, `is_dns_resolver` and `is_bittorrent` with the detail behind each, the location's region, city, postal code and coordinates, and the address's `company` and `abuse` contact. Its quotas differ only in how many lookups they include, and a free key answers every field on your organization's first lookups each day. Create a key in the [console](https://app.vpndetection.io), then pass it in:
 
 ```java
 VPNDetection client = VPNDetection.builder()
@@ -75,7 +75,7 @@ System.out.println(acct.getUsage().getRequests());  // 580
 System.out.println(acct.getUsage().getWindowEnd()); // when the allowance resets
 ```
 
-Usage counts against the anniversary of your subscription on a paid plan, not the calendar month and not the billing period, and against the trial on the free plan; it is the same number a lookup is gated on. `getHardLimit()` is `null` on an uncapped plan, which is not the same as zero.
+Usage counts against the anniversary of your subscription on a paid plan, not the calendar month and not the billing period, and against the UTC day's lookups answered with every field on the free plan; it is the same number a lookup is gated on. `getHardLimit()` is `null` on an uncapped plan, which is not the same as zero.
 
 From 7.0.0, show `getName()` and compare against `getKey()`: a plan's name can change, and its key never does.
 
@@ -115,7 +115,7 @@ client.lookupBatchAsync(manyIps).thenAccept(results -> System.out.println(result
 
 ### A visitor's user agent
 
-From 7.0.0, pass the `User-Agent` of the request you are deciding on, and with every field (a paid plan or the trial) the answer says whose bot it names and whether this address bears that out, so a real crawler can be told from one forging its agent:
+From 7.0.0, pass the `User-Agent` of the request you are deciding on, and with every field (a paid plan, or a free key's full answers for the day) the answer says whose bot it names and whether this address bears that out, so a real crawler can be told from one forging its agent:
 
 ```java
 Result result = client.lookup(ip, new LookupOptions().userAgent(request.getHeader("User-Agent")));
@@ -127,7 +127,7 @@ Map<String, BatchResult> results = client.lookupBatch(ips, new BatchOptions().us
         "66.249.66.1", "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)")));
 ```
 
-The verdict is `VERIFIED`, `SPOOFED`, `UNVERIFIABLE` or `NOT_BOT`. `userAgent` works on `myIp` too, and on a batch it is every address's agent except one `userAgents` names. An empty agent sends none, and `userAgent()` is empty without a key, on a free key past its trial, and for a private or reserved address. An answer for an address and an agent is cached apart from that address's plain answer.
+The verdict is `VERIFIED`, `SPOOFED`, `UNVERIFIABLE` or `NOT_BOT`. `userAgent` works on `myIp` too, and on a batch it is every address's agent except one `userAgents` names. An empty agent sends none, and `userAgent()` is empty without a key, on a free key past its day's full answers, and for a private or reserved address. An answer for an address and an agent is cached apart from that address's plain answer.
 
 ### Caching
 
@@ -154,7 +154,7 @@ VPNDetection client = VPNDetection.builder()
 VPNDetection clientNoCache = VPNDetection.builder().cacheEnabled(false).build();
 ```
 
-From 7.0.0, an answer with `trialExpired()` or `capReached()` true is cached for a minute at most, so a change to your trial, plan or cap reaches you within a minute.
+From 7.0.0, an answer with `trialExpired()` or `capReached()` true is cached for a minute at most, so a change to your plan or cap, or the start of the next UTC day, reaches you within a minute.
 
 ### Private and reserved addresses
 
@@ -197,7 +197,7 @@ try {
 
 `kind()` is one of `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `RATE_LIMITED`, `QUOTA_EXCEEDED`, `SERVER_ERROR` or `NETWORK`.
 
-Note that `RATE_LIMITED` and `QUOTA_EXCEEDED` both arrive as HTTP 429 and are not the same thing. A rate limit is when the API faces extreme traffic bursts and so retrying later works; but a spent quota needs your allowance raised or the window to roll over. The library retries rate limits for you, but not if your quota is exceeded.
+Note that `RATE_LIMITED` and `QUOTA_EXCEEDED` both arrive as HTTP 429 and are not the same thing. A rate limit is when the API faces extreme traffic bursts and so retrying later works; but a spent quota needs your allowance raised or the window to roll over. The library retries rate limits for you, but not if your quota is exceeded. A lookup without an API key, past its address's lookups for the day, is a spent quota: it is sent once, the error carries the API's message, and a free API key answers past it.
 
 ### Timeouts
 
@@ -286,12 +286,15 @@ Each redirect URI must be https on a public host name, or http on a loopback add
 
 ### Absent is not false
 
-Unlimited leaves out `isHosting()`, `isCdn()` and the four proxy flags (from 7.0.0, `isBot()`, `bot()`, the seven network and service flags from `isCarrier()` to `isBittorrent()`, `company()`, `abuse()` and the location's finer fields too), and of the detail behind each flag it answers only Tor's and relay's; from 7.0.0, a free-plan key's answer carries `trialExpired()`, true once its trial is spent, and a paid key's carries `capReached()`, true once its organization's overage cap is reached and the answer has Unlimited's. Every member but `ip` and `isVpn` is an `Optional`, where empty means "not in your plan" rather than "checked, and no". The one inside `asn()` is its type: `asn().get().getType()` is null on a plan without it (from 7.0.0).
+The free plan leaves out `isHosting()`, `isCdn()` and the four proxy flags (from 7.0.0, `isBot()`, `bot()`, the seven network and service flags from `isCarrier()` to `isBittorrent()`, `company()`, `abuse()` and the location's finer fields too), and of the detail behind each flag it answers only Tor's and relay's; from 7.0.0, a free-plan key's answer carries `trialExpired()`, false while your organization's lookups of the UTC day answer every field and true once those are used up and the answer has the basics, and a paid key's carries `capReached()`, true once its organization's overage cap is reached and the answer has the basics and `is_vpn`. Every member but `ip` and `isVpn` is an `Optional`, where empty means "not in your plan" rather than "checked, and no". The one inside `asn()` is its type: `asn().get().getType()` is null on a plan without it (from 7.0.0).
+
+`isVpn()` is a plain `boolean`. It is absent from a free key's answer past its organization's full answers for the day, when `trialExpired()` is true, and reads `false` there, which means "not in this answer", never "not a VPN"; `result.raw().getIsVpn()` is null for such an answer (from 7.0.0). A `blockCondition` on `is_vpn` is reported as a plan gap against it, as for any member the answer leaves out.
 
 ```java
 result.isHosting().orElse(false);   // when you only want the flag
-result.isHosting().isEmpty();       // on Unlimited: not in your plan
-result.trialExpired().orElse(false); // a free-plan key's trial is spent (from 7.0.0)
+result.isHosting().isEmpty();       // on the free plan: not in your plan
+result.trialExpired().orElse(false); // a free-plan key's full answers for the day are used up (from 7.0.0)
+boolean absent = result.raw().getIsVpn() == null; // is_vpn is not in this answer, so isVpn() reads false (from 7.0.0)
 result.capReached().orElse(false);   // a paid key past its overage cap (from 7.0.0)
 result.isBot().orElse(false);        // an automated client uses the address, on a paid plan (from 7.0.0)
 result.bot().map(BotDetail::getVerified).orElse(false); // its operator vouches for it, on a paid plan (from 7.0.0)
