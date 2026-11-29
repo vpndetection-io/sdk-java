@@ -129,6 +129,39 @@ class MiddlewareConformanceTest {
         }
     }
 
+    // A capped lookup is a failed lookup: the client raised quota_exceeded, so nothing is attached and
+    // no condition is evaluated. The request passes unless failClosed refuses it, as any failed one.
+    @Test
+    void aCappedLookupFailsOpenWithNothingAttachedAndFailClosedRefusesIt() throws IOException {
+        JsonNode capped = middleware.get("capped");
+        JsonNode body = capped.get("body");
+        String ip = body.get("ip").asText();
+        JsonNode expect = capped.get("expect");
+        List<Map<String, Object>> condition = toConditions(capped.get("condition"));
+
+        for (boolean failClosed : new boolean[] {false, true}) {
+            StubHttpClient http = StubHttpClient.of(Map.of(
+                    ip, StubHttpClient.Route.ok(MAPPER.writeValueAsString(body))));
+            try (VPNDetection client = VPNDetection.builder().httpClient(http).apiKey("k").build()) {
+                // A condition on a member the basics lack would be a plan gap if it were evaluated, and
+                // onMissingField THROW makes that loud, so a core that evaluated it would throw.
+                Core<String> core = new Core<>(new Options<String>().client(client).blockCondition(condition)
+                        .failClosed(failClosed).onMissingField(Options.OnMissingField.THROW), request -> request);
+
+                Lookup looked = core.evaluate(ip);
+
+                String why = "failClosed " + failClosed;
+                assertEquals(expect.get(failClosed ? "failClosed" : "failOpen").get("passes").asBoolean(),
+                        !looked.isBlocked(), why);
+                assertTrue(looked.result().isEmpty(), why + ": nothing is attached");
+                assertEquals(ErrorKind.QUOTA_EXCEEDED, looked.error().orElseThrow().kind(), why);
+                assertEquals(200, looked.error().orElseThrow().statusCode().orElseThrow(), why);
+                assertTrue(looked.error().orElseThrow().result().isEmpty(), why + ": the answer is not attached");
+                assertEquals(1, http.calls.size(), why);
+            }
+        }
+    }
+
     @Test
     void corpusRefusesAConditionThatConstrainsNothing() {
         for (JsonNode c : middleware.get("invalidConditions")) {

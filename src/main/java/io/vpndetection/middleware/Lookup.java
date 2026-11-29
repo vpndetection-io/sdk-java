@@ -29,12 +29,16 @@ public final class Lookup {
         return Optional.ofNullable(ip);
     }
 
-    /** The answer. Empty when the lookup failed. */
+    /** The answer. Empty when the lookup failed, a capped one included. */
     public Optional<Result> result() {
         return Optional.ofNullable(result);
     }
 
-    /** Why the lookup failed. Empty when it succeeded. */
+    /**
+     * Why the lookup failed. Empty when it succeeded. A capped lookup is {@link
+     * io.vpndetection.ErrorKind#QUOTA_EXCEEDED} with status 200, and its {@link
+     * VPNDetectionException#result()} is empty here: nothing of the capped answer is attached.
+     */
     public Optional<VPNDetectionException> error() {
         return Optional.ofNullable(error);
     }

@@ -432,7 +432,7 @@ class ClientTest {
         try (VPNDetection client = VPNDetection.builder().httpClient(http).build()) {
             Result result = client.myIp();
             assertEquals("45.83.91.1", result.ip());
-            assertTrue(result.isVpn());
+            assertEquals(java.util.Optional.of(true), result.isVpn());
         }
     }
 

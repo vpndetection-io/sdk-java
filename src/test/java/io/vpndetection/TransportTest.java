@@ -66,14 +66,14 @@ class TransportTest {
 
         Lookup answer = core.evaluate("1.1.1.1");
 
-        assertTrue(answer.result().orElseThrow().isVpn());
+        assertEquals(java.util.Optional.of(true), answer.result().orElseThrow().isVpn());
         assertEquals(List.of("Bearer k"), authorizations);
     }
 
     @Test
     void aServedAnswerAndAnErrorBodyBothArriveWhole() {
         try (VPNDetection client = clientWithTimeout(Duration.ofSeconds(10))) {
-            assertTrue(client.lookup("1.1.1.1").isVpn());
+            assertEquals(java.util.Optional.of(true), client.lookup("1.1.1.1").isVpn());
 
             VPNDetectionException e = assertThrows(VPNDetectionException.class,
                     () -> client.lookup("notanip"));

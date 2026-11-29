@@ -138,14 +138,14 @@ public final class Result {
     }
 
     /**
-     * Whether the address is VPN infrastructure. Every answer carries it but a free key's past its
-     * organization's full answers for the day, when {@link #trialExpired()} is true: it is absent
-     * there, and this reads {@code false}, which then means "not in this answer", never "not a VPN".
-     * {@code raw().getIsVpn()} is null for an answer without it, and is the answer's own word
-     * otherwise.
+     * Whether the address is VPN infrastructure. Every answer to a lookup that returns carries it:
+     * it is absent only from a capped answer, which a lookup raises as {@link
+     * VPNDetectionException#result()} and which a catch reads as the basics, where an empty
+     * {@code Optional} means "not in this answer", never "not a VPN". Call {@code orElse(false)} for
+     * the common case where you only care whether the address is flagged.
      */
-    public boolean isVpn() {
-        return Boolean.TRUE.equals(raw.getIsVpn());
+    public Optional<Boolean> isVpn() {
+        return Optional.ofNullable(raw.getIsVpn());
     }
 
     /**
@@ -342,8 +342,8 @@ public final class Result {
     /**
      * The AS announcing the address, on every answer, with or without a key, its country and RPKI
      * status included: 0 where none does. Its {@code getType()} is the kind of network the AS runs,
-     * on a paid plan: null on a plan without it, which is how an answer without it differs from one
-     * naming a type.
+     * on a paid plan: null on an answer without it (a keyless one, or a capped one's basics), which
+     * is how an answer without it differs from one naming a type.
      */
     public Optional<Asn> asn() {
         return Optional.ofNullable(raw.getAsn());
@@ -378,18 +378,12 @@ public final class Result {
     }
 
     /**
-     * On answers to a key on the free plan only: {@code false} while its organization's lookups of
-     * the UTC day answer every field, {@code true} once those are used up and the answer has the
-     * basics, without {@code is_vpn}.
-     */
-    public Optional<Boolean> trialExpired() {
-        return Optional.ofNullable(raw.getTrialExpired());
-    }
-
-    /**
-     * On answers to a key on a paid plan only: {@code false} while the answer has every field,
-     * {@code true} once its organization's overage cap is reached and the answer has the basics and
-     * {@code is_vpn}. Lookups answered past the cap are not billed.
+     * On every answer to a key: {@code false} while the answer has every field, {@code true} once the
+     * organization's allowance is used (a free key's full lookups for the UTC day, a paid key's quota
+     * or overage cap) and the answer has the basics. A lookup raises {@link ErrorKind#QUOTA_EXCEEDED}
+     * for such an answer and carries it as {@link VPNDetectionException#result()}, so a
+     * {@code Result} a call returns reads {@code false} or empty here. Empty on a bogon and on an
+     * answer without a key.
      */
     public Optional<Boolean> capReached() {
         return Optional.ofNullable(raw.getCapReached());
@@ -423,6 +417,6 @@ public final class Result {
 
     @Override
     public String toString() {
-        return "Result{ip=" + ip() + ", isVpn=" + isVpn() + ", isBogon=" + bogon + "}";
+        return "Result{ip=" + ip() + ", isVpn=" + raw.getIsVpn() + ", isBogon=" + bogon + "}";
     }
 }

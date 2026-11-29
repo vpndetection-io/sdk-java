@@ -73,8 +73,7 @@ import java.util.Set;
 final class RequiredMembers extends BeanDeserializerModifier {
     /**
      * By the generated model that carries them: each schema's {@code required} list less the members
-     * it marks nullable and {@link #PLAN_MEMBERS}, which a test holds to the models' own
-     * {@code @Nonnull} fields. An envelope needs only the member its call returns.
+     * it marks nullable, which a test holds to the models' own {@code @Nonnull} fields. An envelope needs only the member its call returns.
      */
     static final Map<Class<?>, List<String>> MEMBERS = Map.ofEntries(
             Map.entry(LookupResponse.class, List.of("ip")),
@@ -101,18 +100,6 @@ final class RequiredMembers extends BeanDeserializerModifier {
             Map.entry(DatabaseMetadataColumn.class, List.of("name", "type")),
             Map.entry(DbChecksums.class, List.of("md5", "sha1", "sha256", "sha512")),
             Map.entry(Download.class, List.of("dataset_id", "format", "outcome", "sample", "open", "created")));
-
-    /**
-     * The members a plan may leave out, by model: the spec listed each as required and no longer
-     * does, since a plan that lacks one answers without it (the free plan's, for the AS's
-     * {@code type}, and a free key past its organization's full answers for the day, for a lookup's
-     * {@code is_vpn}). {@code scripts/keep_types.py} keeps each required in the models, so no
-     * generated type moves before a major; the decoder accepts an answer without one, which reads
-     * null, and still refuses one that carries it as null or as the wrong type.
-     */
-    static final Map<Class<?>, List<String>> PLAN_MEMBERS = Map.of(
-            Asn.class, List.of("type"),
-            LookupResponse.class, List.of("is_vpn"));
 
     /** The members whose entries the spec types as objects, by model, which no generated type checks. */
     static final Map<Class<?>, String> OBJECT_ROWS = Map.of(DatabaseMetadata.class, "sample");
@@ -159,9 +146,8 @@ final class RequiredMembers extends BeanDeserializerModifier {
                 lists.add(property.getName());
             }
         }
-        return new Requiring(deserializer, MEMBERS.getOrDefault(model, List.of()),
-                PLAN_MEMBERS.getOrDefault(model, List.of()), Set.copyOf(lists), Set.copyOf(maps),
-                OBJECT_ROWS.get(model));
+        return new Requiring(deserializer, MEMBERS.getOrDefault(model, List.of()), Set.copyOf(lists),
+                Set.copyOf(maps), OBJECT_ROWS.get(model));
     }
 
     /**
@@ -179,16 +165,14 @@ final class RequiredMembers extends BeanDeserializerModifier {
 
     private static final class Requiring extends DelegatingDeserializer {
         private final List<String> members;
-        private final List<String> planMembers;
         private final Set<String> lists;
         private final Set<String> maps;
         private final String objectRows;
 
-        Requiring(JsonDeserializer<?> delegate, List<String> members, List<String> planMembers, Set<String> lists,
-                Set<String> maps, String objectRows) {
+        Requiring(JsonDeserializer<?> delegate, List<String> members, Set<String> lists, Set<String> maps,
+                String objectRows) {
             super(delegate);
             this.members = members;
-            this.planMembers = planMembers;
             this.lists = lists;
             this.maps = maps;
             this.objectRows = objectRows;
@@ -196,7 +180,7 @@ final class RequiredMembers extends BeanDeserializerModifier {
 
         @Override
         protected JsonDeserializer<?> newDelegatingInstance(JsonDeserializer<?> delegate) {
-            return new Requiring(delegate, members, planMembers, lists, maps, objectRows);
+            return new Requiring(delegate, members, lists, maps, objectRows);
         }
 
         @Override
@@ -209,11 +193,6 @@ final class RequiredMembers extends BeanDeserializerModifier {
                 JsonNode value = tree.get(member);
                 if (value == null || value.isNull()) {
                     return context.reportInputMismatch(this, "the answer has no %s", member);
-                }
-            }
-            for (String member : planMembers) {
-                if (tree.has(member) && tree.get(member).isNull()) {
-                    return context.reportInputMismatch(this, "the answer's %s is null", member);
                 }
             }
             for (Map.Entry<String, JsonNode> member : tree.properties()) {

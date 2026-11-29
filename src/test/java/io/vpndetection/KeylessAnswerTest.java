@@ -55,7 +55,7 @@ final class KeylessAnswerTest {
             Result result = client.lookup(IP);
 
             assertEquals(IP, result.ip());
-            assertTrue(result.isVpn());
+            assertEquals(java.util.Optional.of(true), result.isVpn());
             assertEquals("M247 Europe SRL", result.asn().orElseThrow().getName());
             assertEquals("US", result.asn().orElseThrow().getCountry());
             assertEquals("valid", result.asn().orElseThrow().getRpkiStatus());
@@ -75,8 +75,8 @@ final class KeylessAnswerTest {
     }
 
     @Test
-    void aTypeThatIsNullOrNotAStringIsStillARetriedServerError() throws IOException {
-        for (String type : List.of("null", "5", "1.5", "true", "{}", "[]", "[\"hosting\"]")) {
+    void aTypeThatIsNotAStringIsStillARetriedServerError() throws IOException {
+        for (String type : List.of("5", "1.5", "true", "{}", "[]", "[\"hosting\"]")) {
             ObjectNode body = keyless();
             ((ObjectNode) body.get("asn")).set("type", MAPPER.readTree(type));
             StubHttpClient http = serving(body);
@@ -90,11 +90,11 @@ final class KeylessAnswerTest {
     }
 
     @Test
-    void aBatchEntryWithoutTheTypeReadsAndOneWithANullTypeIsThatAddressesFailure() throws IOException {
+    void aBatchEntryWithoutTheTypeReadsAndOneWithATypeOfTheWrongKindIsThatAddressesFailure() throws IOException {
         ObjectNode lean = keyless();
         ObjectNode broken = keyless();
         broken.put("ip", "8.8.8.8");
-        ((ObjectNode) broken.get("asn")).putNull("type");
+        ((ObjectNode) broken.get("asn")).put("type", 5);
         StubHttpClient http = StubHttpClient.of(Map.of(
                 IP, StubHttpClient.Route.ok(lean.toString()),
                 "8.8.8.8", StubHttpClient.Route.ok(broken.toString())));
@@ -103,7 +103,7 @@ final class KeylessAnswerTest {
 
             assertNull(out.get(IP).orElseThrow().asn().orElseThrow().getType());
             assertEquals("M247 Europe SRL", out.get(IP).orElseThrow().asn().orElseThrow().getName());
-            assertFalse(out.get("8.8.8.8").isSuccess(), "an entry holding a null type is not an answer");
+            assertFalse(out.get("8.8.8.8").isSuccess(), "an entry holding a type that is no string is not an answer");
             assertEquals(ErrorKind.SERVER_ERROR, out.get("8.8.8.8").error().orElseThrow().kind());
         }
     }

@@ -1,6 +1,7 @@
 package io.vpndetection.middleware;
 
 import io.vpndetection.Bogon;
+import io.vpndetection.ErrorKind;
 import io.vpndetection.LookupOptions;
 import io.vpndetection.Result;
 import io.vpndetection.VPNDetection;
@@ -14,7 +15,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+import java.util.function.LongSupplier;
 
 /**
  * The framework-agnostic half of a web middleware: resolve a client address, classify it, and
@@ -30,6 +33,10 @@ public final class Core<R> {
 
     private static final System.Logger LOG = System.getLogger("io.vpndetection");
 
+    // A capped lookup repeats on every request until the allowance is raised, so it is logged once a
+    // minute per Core, never once per request.
+    private static final long CAPPED_LOG_INTERVAL_NANOS = TimeUnit.MINUTES.toNanos(1);
+
     private final Options<R> options;
     private final VPNDetection client;
     private final LookupOptions lookupOptions;
@@ -38,6 +45,10 @@ public final class Core<R> {
     private final CrawlerAgents agents;
     private final List<Map<String, Object>> condition;
     private final Set<String> warned = Collections.newSetFromMap(new ConcurrentHashMap<>());
+    private final LongSupplier nanoTime;
+    private final Object cappedLock = new Object();
+    private boolean cappedLogged;
+    private long cappedLoggedAt;
 
     /**
      * @param defaultIpSelector the framework's own accessor, used when the caller named none.
@@ -53,7 +64,14 @@ public final class Core<R> {
      * @throws IllegalArgumentException when {@code allowBots} is on and {@code userAgentOf} is null.
      */
     public Core(Options<R> options, Function<R, String> defaultIpSelector, Function<R, String> userAgentOf) {
+        this(options, defaultIpSelector, userAgentOf, System::nanoTime);
+    }
+
+    // The clock the capped-lookup log is spaced by, which a test moves rather than waits on.
+    Core(Options<R> options, Function<R, String> defaultIpSelector, Function<R, String> userAgentOf,
+            LongSupplier nanoTime) {
         Condition.validate(options.blockCondition);
+        this.nanoTime = nanoTime;
         if (options.allowBots && userAgentOf == null) {
             throw new IllegalArgumentException("vpndetection: allowBots sends the request's User-Agent, "
                     + "so the Core needs a userAgentOf that reads it");
@@ -117,8 +135,11 @@ public final class Core<R> {
      * Classify one request. Answers null when {@code skip} claimed it.
      *
      * <p>A failed LOOKUP is not thrown: it lands on {@link Lookup#error()} and the request is let
-     * through. What CAN throw is a misconfiguration - a condition naming a member the plan does not
-     * serve, with {@code onMissingField} set to THROW.
+     * through, or refused with {@code failClosed}. A capped lookup is a failed one: the client
+     * raised {@link ErrorKind#QUOTA_EXCEEDED}, so no answer is attached ({@link Lookup#result()} is
+     * empty), no condition is evaluated, and the failure is logged at ERROR level naming {@code
+     * quota_exceeded}, at most once a minute per {@code Core}. What CAN throw is a misconfiguration -
+     * a condition naming a member the plan does not serve, with {@code onMissingField} set to THROW.
      */
     public Lookup evaluate(R request) {
         if (options.skip != null && options.skip.test(request)) {
@@ -150,6 +171,11 @@ public final class Core<R> {
         try {
             result = client.lookup(ip, perCall);
         } catch (VPNDetectionException e) {
+            if (e.kind() == ErrorKind.QUOTA_EXCEEDED && e.result().isPresent()) {
+                logCapped(e);
+                // Nothing is attached: the failure stays, without the answer it carried.
+                e = new VPNDetectionException(e.kind(), e.getMessage(), e.statusCode().orElse(null), null, null);
+            }
             return new Lookup(options.failClosed, ip, null, e);
         }
         if (condition != null) {
@@ -169,6 +195,21 @@ public final class Core<R> {
                         .map(UserAgentVerdict.VerdictEnum.VERIFIED::equals).orElse(false));
         return new Lookup(condition != null && !verified && Condition.matches(condition, result),
                 ip, result, null);
+    }
+
+    private void logCapped(VPNDetectionException error) {
+        long now = nanoTime.getAsLong();
+        synchronized (cappedLock) {
+            if (cappedLogged && now - cappedLoggedAt < CAPPED_LOG_INTERVAL_NANOS) {
+                return;
+            }
+            cappedLogged = true;
+            cappedLoggedAt = now;
+        }
+        LOG.log(System.Logger.Level.ERROR, "vpndetection: lookups are failing with quota_exceeded ("
+                + error.getMessage() + "), so requests pass without a verdict, or are refused with "
+                + "failClosed. Raise the organization's allowance to get every field again. Logged "
+                + "at most once a minute.");
     }
 
     private void reportMissing(Result result, boolean noAgentSent) {

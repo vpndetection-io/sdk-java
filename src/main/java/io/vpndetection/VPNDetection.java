@@ -135,6 +135,11 @@ public final class VPNDetection implements AutoCloseable {
      *
      * <p>A bogon is answered locally and never reaches the network. Everything else is served, then
      * cached for this instance.
+     *
+     * @throws VPNDetectionException of kind {@link ErrorKind#QUOTA_EXCEEDED}, status 200, never
+     *     retried, when the answer carries {@code cap_reached: true}: the organization's lookups with
+     *     every field are used, and {@link VPNDetectionException#result()} is the answer, which has
+     *     the basics. A cached one raises again on every call, and no option turns it off.
      */
     public Result lookup(String ip, LookupOptions options) {
         Objects.requireNonNull(ip, "ip");
@@ -149,6 +154,11 @@ public final class VPNDetection implements AutoCloseable {
     }
 
     private Result lookup(Key key, LookupOptions options) {
+        return raiseIfCapped(resolve(key, options));
+    }
+
+    // The answer for an address and agent: the cache's, another call's in the air, or one request.
+    private Result resolve(Key key, LookupOptions options) {
         if (cache == null) {
             return fetch(key, options);
         }
@@ -250,12 +260,15 @@ public final class VPNDetection implements AutoCloseable {
      *
      * <p>Deliberately NOT cached. The cache is keyed by address, and which address this is IS the
      * question: a machine that moves between networks would otherwise be told where it used to be.
+     *
+     * @throws VPNDetectionException as {@link #lookup(String, LookupOptions)} does for a capped
+     *     answer.
      */
     public Result myIp(LookupOptions options) {
         Objects.requireNonNull(options, "options");
         LookupWireApi wire = lookupApi(options, agentOf(options.userAgentOrNull()));
-        return Wire.execute(retries(options),
-                () -> Result.of(Wire.answer(wire.lookupMyIpWithHttpInfo(null), "lookup answer")));
+        return raiseIfCapped(Wire.execute(retries(options),
+                () -> Result.of(Wire.answer(wire.lookupMyIpWithHttpInfo(null), "lookup answer"))));
     }
 
     public CompletableFuture<Result> myIpAsync() {
@@ -338,7 +351,9 @@ public final class VPNDetection implements AutoCloseable {
      * first seen in the input. The batch endpoint needs a paid plan: without a key every address in
      * a request of two or more carries an {@link ErrorKind#UNAUTHORIZED} error, and a free-plan
      * key's request of two or more a {@link ErrorKind#BAD_REQUEST} (HTTP 402). A request of one
-     * address is answered as its lookup would be.
+     * address is answered as its lookup would be. An entry whose answer carries {@code cap_reached:
+     * true} is that entry's failure, {@link ErrorKind#QUOTA_EXCEEDED} with the answer as {@link
+     * VPNDetectionException#result()}, as a failing address's is; the batch still returns.
      */
     public LinkedHashMap<String, BatchResult> lookupBatch(Collection<String> ips, BatchOptions options) {
         Objects.requireNonNull(ips, "ips");
@@ -383,7 +398,7 @@ public final class VPNDetection implements AutoCloseable {
                 synchronized (flights) {
                     Result hit = cache.getIfPresent(key);
                     if (hit != null) {
-                        answers.put(key, BatchResult.found(hit));
+                        answers.put(key, entryOf(hit));
                         continue;
                     }
                     CompletableFuture<Result> inAir = flights.get(key);
@@ -596,7 +611,7 @@ public final class VPNDetection implements AutoCloseable {
     private BatchResult awaitForBatch(Key key, CompletableFuture<Result> flight, BatchOptions options) {
         try {
             try {
-                return BatchResult.found(await(flight));
+                return entryOf(await(flight));
             } catch (CancellationException e) {
                 return BatchResult.found(lookup(key, options));
             }
@@ -640,7 +655,7 @@ public final class VPNDetection implements AutoCloseable {
                 if (cache != null) {
                     cache.put(key, result);
                 }
-                out.put(key, BatchResult.found(result));
+                out.put(key, entryOf(result));
                 continue;
             }
             BatchLookupError entry = failed.get(ip);
@@ -688,16 +703,31 @@ public final class VPNDetection implements AutoCloseable {
         };
     }
 
-    /** The longest an answer past the day's full answers or the overage cap stays cached. */
+    /** The longest a capped answer stays cached. */
     static final Duration REDUCED_ANSWER_LIFE = Duration.ofSeconds(60);
 
-    // An answer with the basics because a free key's full answers for the day are used up or the
-    // overage cap is reached can change as soon as the organization's plan or cap does, or the UTC
-    // day turns, so it is kept a minute at most rather than the whole TTL. It is still kept, so a busy address is not asked
-    // again on every lookup.
+    // A capped answer (cap_reached true: the organization's allowance is used) can change as soon as
+    // the organization's plan or cap does, or the UTC day turns, so it is kept a minute at most
+    // rather than the whole TTL. It is still kept, so a busy address is asked once a minute, and
+    // every hit raises again.
     static Duration lifeOf(Result result, Duration ttl) {
-        boolean reduced = result.trialExpired().orElse(false) || result.capReached().orElse(false);
+        boolean reduced = result.capReached().orElse(false);
         return reduced && ttl.compareTo(REDUCED_ANSWER_LIFE) > 0 ? REDUCED_ANSWER_LIFE : ttl;
+    }
+
+    // A capped answer is a failed lookup: it raises, carrying the answer for a catch that carries on.
+    private static Result raiseIfCapped(Result result) {
+        if (result.capReached().orElse(false)) {
+            throw VPNDetectionException.capped(result);
+        }
+        return result;
+    }
+
+    // A batch entry's value: the answer, or for a capped one the same failure a lookup raises.
+    private static BatchResult entryOf(Result result) {
+        return result.capReached().orElse(false)
+                ? BatchResult.failed(VPNDetectionException.capped(result))
+                : BatchResult.found(result);
     }
 
     // Each entry's life from the moment it is written, a lookup's and a batch entry's alike; a read
@@ -788,8 +818,8 @@ public final class VPNDetection implements AutoCloseable {
 
         /**
          * How long an answer stays fresh. Default 1 hour. An answer whose {@link
-         * Result#trialExpired()} or {@link Result#capReached()} is true stays a minute at most,
-         * since it can change as soon as the organization's plan or cap does, or the UTC day turns.
+         * Result#capReached()} is true stays a minute at most, since it can change as soon as the
+         * organization's plan or cap does, or the UTC day turns, and every hit raises again.
          */
         public Builder cacheTtl(Duration cacheTtl) {
             this.cacheTtl = Objects.requireNonNull(cacheTtl, "cacheTtl");

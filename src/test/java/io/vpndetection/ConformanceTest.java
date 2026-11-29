@@ -239,8 +239,22 @@ class ConformanceTest {
                     c.get("status").asInt(), MAPPER.writeValueAsString(body), Map.of())));
 
             try (VPNDetection client = clientOn(http).build()) {
-                Result r = client.lookup(ip);
                 JsonNode expect = c.get("expect");
+                Result r;
+                if (expect.has("raises")) {
+                    // A capped answer raises, and the error's result is the answer the rest reads.
+                    JsonNode raises = expect.get("raises");
+                    VPNDetectionException err = assertThrows(VPNDetectionException.class,
+                            () -> client.lookup(ip), name + ": raises");
+                    assertEquals(raises.get("kind").asText(), wire(err.kind()), name);
+                    assertEquals(raises.get("retryable").asBoolean(), err.retryable(), name + ": retryable");
+                    assertEquals(raises.get("status").asInt(), err.statusCode().orElseThrow(), name + ": status");
+                    assertEquals(CAPPED_MESSAGE, err.getMessage(), name + ": message");
+                    assertEquals(1, http.calls.size(), name + ": a capped answer is never retried");
+                    r = err.result().orElseThrow();
+                } else {
+                    r = client.lookup(ip);
+                }
 
                 assertEquals(expect.get("ip").asText(), r.ip(), name);
                 assertEquals(expect.get("isBogon").asBoolean(), r.isBogon(), name);
@@ -255,15 +269,18 @@ class ConformanceTest {
                     });
                 }
                 for (JsonNode absent : orEmpty(expect.get("absent"))) {
-                    if (absent.asText().equals("is_vpn")) {
-                        // A plain boolean: it reads false, and the answer keeps it among the members
-                        // the wire left out, as the model holds it null, like asn.type below.
-                        assertFalse(r.isVpn(), name + ": an absent is_vpn reads false");
-                        assertNull(r.raw().getIsVpn(), name + ": is_vpn is among the members the wire left out");
-                        continue;
-                    }
                     assertTrue(member(r, absent.asText()).isEmpty(),
                             name + ": " + absent.asText() + " must be ABSENT, not false");
+                }
+                // The held members read as absence: never false, never an empty string.
+                for (JsonNode held : orEmpty(expect.get("heldAbsent"))) {
+                    if (held.asText().equals("is_vpn")) {
+                        assertTrue(r.isVpn().isEmpty(), name + ": is_vpn reads empty, never false");
+                        assertNull(r.raw().getIsVpn(), name + ": is_vpn is not in the answer");
+                    } else {
+                        assertEquals("asn.type", held.asText(), name);
+                        assertNull(r.asn().orElseThrow().getType(), name + ": asn.type reads null, never empty");
+                    }
                 }
                 for (JsonNode empty : orEmpty(expect.get("emptyPresent"))) {
                     String field = empty.asText();
@@ -275,7 +292,8 @@ class ConformanceTest {
                 // and abuse contact, the hostname. None is skipped, so a key the corpus adds fails
                 // here until the result carries it.
                 for (String field : names(expect)) {
-                    if (List.of("ip", "isBogon", "present", "absent", "emptyPresent").contains(field)) {
+                    if (List.of("ip", "isBogon", "present", "absent", "emptyPresent", "raises", "heldAbsent")
+                            .contains(field)) {
                         continue;
                     }
                     JsonNode got = tree(member(r, field).orElse(null));
@@ -473,7 +491,8 @@ class ConformanceTest {
                 assertEquals(expect.get("errorKinds").get(bad.asText()).asText(),
                         wire(entry.error().orElseThrow().kind()), bad.asText());
             }
-            assertFalse(got.get("1.1.1.1").orElseThrow().isVpn(), "the good address still answered");
+            assertEquals(Optional.of(false), got.get("1.1.1.1").orElseThrow().isVpn(),
+                    "the good address still answered");
         }
     }
 
@@ -641,6 +660,76 @@ class ConformanceTest {
         }
     }
 
+    // The message of a capped answer's error: no figure, no plan.
+    private static final String CAPPED_MESSAGE =
+            "the organization's lookups with every field are used; this answer has the basics";
+
+    // A capped entry is that entry's error, with its answer as the result, as a failing address's
+    // value is its error; the other entries are answered, the batch returns, nothing is retried.
+    @Test
+    void aCappedEntryIsThatEntrysError() throws IOException {
+        JsonNode c = batchCase("a-capped-entry-is-that-entrys-error");
+        StubHttpClient http = served(c);
+
+        try (VPNDetection client = clientOn(http).retries(3).build()) {
+            LinkedHashMap<String, BatchResult> got = client.lookupBatch(strings(c.get("input")));
+            JsonNode expect = c.get("expect");
+
+            assertEquals(strings(expect.get("keys")), new ArrayList<>(got.keySet()));
+            assertEquals(strings(expect.get("errorKeys")),
+                    got.entrySet().stream().filter(e -> !e.getValue().isSuccess()).map(Map.Entry::getKey).toList());
+            expect.get("errorKinds").fields().forEachRemaining(entry -> {
+                VPNDetectionException err = got.get(entry.getKey()).error().orElseThrow();
+                assertEquals(entry.getValue().asText(), wire(err.kind()), entry.getKey());
+                assertEquals(expect.get("errorRetryable").get(entry.getKey()).asBoolean(), err.retryable());
+                assertEquals(expect.get("errorStatus").get(entry.getKey()).asInt(), err.statusCode().orElseThrow());
+                assertEquals(CAPPED_MESSAGE, err.getMessage());
+                assertEquals(expect.get("errorResultIp").get(entry.getKey()).asText(),
+                        err.result().orElseThrow().ip());
+                assertEquals(Optional.of(true), err.result().orElseThrow().capReached());
+            });
+            assertTrue(got.get("1.1.1.1").isSuccess(), "the entry that was not capped is answered");
+            assertEquals(expect.get("httpRequests").asInt(), http.calls.size());
+        }
+    }
+
+    // The cache holds a capped answer a minute, and every hit raises again, a batch entry's included.
+    @Test
+    void aCappedAnswerRaisesAgainFromTheCache() throws IOException {
+        JsonNode c = batchCase("a-capped-answer-raises-again-from-cache");
+        JsonNode expect = c.get("expect");
+        String ip = strings(c.get("input")).get(0);
+        java.util.concurrent.atomic.AtomicLong now = new java.util.concurrent.atomic.AtomicLong();
+        StubHttpClient http = served(c);
+
+        try (VPNDetection client = clientOn(http).cacheTicker(now::get).build()) {
+            for (int call = 0; call < c.get("repeat").asInt(); call++) {
+                VPNDetectionException err = assertThrows(VPNDetectionException.class, () -> client.lookup(ip));
+                assertEquals(expect.get("errorKinds").get(ip).asText(), wire(err.kind()), "call " + call);
+                assertEquals(ip, err.result().orElseThrow().ip(), "call " + call + ": the cached answer");
+            }
+            BatchResult entry = client.lookupBatch(List.of(ip)).get(ip);
+            assertEquals(ErrorKind.QUOTA_EXCEEDED, entry.error().orElseThrow().kind(), "a cached batch entry");
+            assertEquals(expect.get("httpRequests").asInt(), http.calls.size(), "every hit came from the cache");
+
+            now.addAndGet(Duration.ofSeconds(expect.get("maxTtlSeconds").asLong()).minusMillis(1).toNanos());
+            assertThrows(VPNDetectionException.class, () -> client.lookup(ip));
+            assertEquals(1, http.calls.size(), "still cached a millisecond before the minute ends");
+            now.addAndGet(Duration.ofMillis(1).toNanos());
+            assertThrows(VPNDetectionException.class, () -> client.lookup(ip));
+            assertEquals(2, http.calls.size(), "asked again once the minute ends");
+        }
+    }
+
+    // A stub serving each address the body a batch case names under `served`.
+    private static StubHttpClient served(JsonNode c) throws IOException {
+        Map<String, StubHttpClient.Route> routes = new HashMap<>();
+        for (Map.Entry<String, JsonNode> body : c.get("served").properties()) {
+            routes.put(body.getKey(), StubHttpClient.Route.ok(MAPPER.writeValueAsString(body.getValue())));
+        }
+        return StubHttpClient.of(routes);
+    }
+
     @Test
     void twoClientsNeverShareACachedAnswer() {
         StubHttpClient http = StubHttpClient.of(Map.of(
@@ -722,7 +811,7 @@ class ConformanceTest {
     private static Optional<?> member(Result r, String wire) {
         switch (wire) {
             case "is_vpn":
-                return Optional.of(r.isVpn());
+                return r.isVpn();
             case "is_hosting":
                 return r.isHosting();
             case "is_relay":
@@ -741,8 +830,6 @@ class ConformanceTest {
                 return r.isMobproxy();
             case "is_pubproxy":
                 return r.isPubproxy();
-            case "trial_expired":
-                return r.trialExpired();
             case "cap_reached":
                 return r.capReached();
             case "vpn":

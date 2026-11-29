@@ -47,9 +47,9 @@ MEMBERS="mslm:apikey_id=apikeyId,mslm:apikey=apikey"
 rm -rf .gen
 mkdir -p .gen/spec
 
-# The generator reads an edited copy, never the pin: a re-pin that would move a public type keeps
-# it there until a major (scripts/keep_types.py says which members, and why).
-python3 scripts/keep_types.py spec/openapi.yaml .gen/spec/openapi.yaml
+# The generator reads an edited copy, never the pin: scripts/drop_members.py says which members it
+# leaves out, and why.
+python3 scripts/drop_members.py spec/openapi.yaml .gen/spec/openapi.yaml
 
 docker run --rm \
     -v "$PWD/.gen/spec:/spec:ro" \
@@ -64,6 +64,15 @@ docker run --rm \
     --additional-properties="$PROPS" \
     >/dev/null
 
+# The generated Authorization class is public by accident and nothing calls it: client.oauth() is the
+# surface, so the class is not shipped.
+AUTHORIZATION=".gen/src/main/java/io/vpndetection/api/AuthorizationWireApi.java"
+if [ ! -f "$AUTHORIZATION" ] ; then
+    echo "the generator no longer emits ${AUTHORIZATION}: drop this step" >&2
+    exit 1
+fi
+rm "$AUTHORIZATION"
+
 # Only the three source packages are taken. The generator also emits its own
 # pom.xml, README.md, .gitignore, gradle wrapper and CI workflow, all of which
 # would overwrite ours if the output were unpacked directly over the repo.
@@ -72,21 +81,9 @@ for pkg in internal api model ; do
     cp -R ".gen/src/main/java/io/vpndetection/${pkg}" "src/main/java/io/vpndetection/${pkg}"
 done
 
-# The generated OAuth class is public by accident and nothing calls it: client.oauth() is the
-# surface. Deprecated for the next major to delete.
 # A generated enum fails the whole call on a value the API adds; each becomes a class that holds
 # any value as served (scripts/open_enums.py says how).
 python3 scripts/open_enums.py src/main/java/io/vpndetection/model
-
-AUTHORIZATION="src/main/java/io/vpndetection/api/AuthorizationWireApi.java"
-sed -i \
-    -e 's|^@javax.annotation.Generated(|/** @deprecated Use {@link io.vpndetection.VPNDetection#oauth()}. */\n&|' \
-    -e 's|^public class AuthorizationWireApi {$|@Deprecated(forRemoval = true)\n&|' \
-    "$AUTHORIZATION"
-if [ "$(grep -c -e '^/\*\* @deprecated' -e '^@Deprecated(forRemoval = true)$' "$AUTHORIZATION")" != 2 ] ; then
-    echo "could not mark ${AUTHORIZATION} deprecated: its class declaration changed shape" >&2
-    exit 1
-fi
 
 # The generator starts every list member at an empty list, so a lookup answer without `web` (a
 # plan that leaves it out) read as `[]`, the answer under a false is_web, and absent-versus-false
