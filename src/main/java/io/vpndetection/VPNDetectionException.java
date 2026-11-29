@@ -34,7 +34,7 @@ public class VPNDetectionException extends RuntimeException {
         this(kind, message, statusCode, retryAfter, cause, null);
     }
 
-    private VPNDetectionException(ErrorKind kind, String message, Integer statusCode, Duration retryAfter,
+    VPNDetectionException(ErrorKind kind, String message, Integer statusCode, Duration retryAfter,
             Throwable cause, Result result) {
         super(message, cause);
         this.kind = kind;
@@ -42,18 +42,6 @@ public class VPNDetectionException extends RuntimeException {
         this.retryAfter = retryAfter;
         this.result = result;
     }
-
-    /**
-     * The failure for an answer that carries {@code cap_reached: true}: its organization's lookups
-     * with every field are used, so the answer has the basics. Status 200, never retried, and the
-     * answer rides along as {@link #result()}.
-     */
-    static VPNDetectionException capped(Result result) {
-        return new VPNDetectionException(ErrorKind.QUOTA_EXCEEDED, CAPPED_MESSAGE, 200, null, null, result);
-    }
-
-    static final String CAPPED_MESSAGE =
-            "the organization's lookups with every field are used; this answer has the basics";
 
     public ErrorKind kind() {
         return kind;
@@ -76,8 +64,8 @@ public class VPNDetectionException extends RuntimeException {
 
     /**
      * The answer a capped lookup came back with, which has the basics: present on a
-     * {@link ErrorKind#QUOTA_EXCEEDED} failure whose status is 200, empty on every other failure.
-     * A catch that wants to carry on reads it here.
+     * {@link CappedAnswerException}, empty on every other failure. A catch that wants to carry on
+     * reads it here.
      */
     public Optional<Result> result() {
         return Optional.ofNullable(result);

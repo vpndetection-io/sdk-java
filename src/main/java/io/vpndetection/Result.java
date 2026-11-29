@@ -139,10 +139,10 @@ public final class Result {
 
     /**
      * Whether the address is VPN infrastructure. Every answer to a lookup that returns carries it:
-     * it is absent only from a capped answer, which a lookup raises as {@link
-     * VPNDetectionException#result()} and which a catch reads as the basics, where an empty
-     * {@code Optional} means "not in this answer", never "not a VPN". Call {@code orElse(false)} for
-     * the common case where you only care whether the address is flagged.
+     * it is absent only from a capped answer, which a lookup raises as a {@link
+     * CappedAnswerException} whose {@link VPNDetectionException#result()} a catch reads as the
+     * basics, where an empty {@code Optional} means "not in this answer", never "not a VPN". Call
+     * {@code orElse(false)} for the common case where you only care whether the address is flagged.
      */
     public Optional<Boolean> isVpn() {
         return Optional.ofNullable(raw.getIsVpn());

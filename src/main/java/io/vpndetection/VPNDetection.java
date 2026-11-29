@@ -136,10 +136,11 @@ public final class VPNDetection implements AutoCloseable {
      * <p>A bogon is answered locally and never reaches the network. Everything else is served, then
      * cached for this instance.
      *
-     * @throws VPNDetectionException of kind {@link ErrorKind#QUOTA_EXCEEDED}, status 200, never
-     *     retried, when the answer carries {@code cap_reached: true}: the organization's lookups with
-     *     every field are used, and {@link VPNDetectionException#result()} is the answer, which has
-     *     the basics. A cached one raises again on every call, and no option turns it off.
+     * @throws CappedAnswerException (a {@link VPNDetectionException} of kind {@link
+     *     ErrorKind#QUOTA_EXCEEDED}, status 200, never retried) when the answer carries {@code
+     *     cap_reached: true}: the organization's lookups with every field are used, and {@link
+     *     CappedAnswerException#result()} is the answer, which has the basics. A cached one raises
+     *     again on every call, and no option turns it off.
      */
     public Result lookup(String ip, LookupOptions options) {
         Objects.requireNonNull(ip, "ip");
@@ -261,7 +262,7 @@ public final class VPNDetection implements AutoCloseable {
      * <p>Deliberately NOT cached. The cache is keyed by address, and which address this is IS the
      * question: a machine that moves between networks would otherwise be told where it used to be.
      *
-     * @throws VPNDetectionException as {@link #lookup(String, LookupOptions)} does for a capped
+     * @throws CappedAnswerException as {@link #lookup(String, LookupOptions)} does for a capped
      *     answer.
      */
     public Result myIp(LookupOptions options) {
@@ -352,8 +353,8 @@ public final class VPNDetection implements AutoCloseable {
      * a request of two or more carries an {@link ErrorKind#UNAUTHORIZED} error, and a free-plan
      * key's request of two or more a {@link ErrorKind#BAD_REQUEST} (HTTP 402). A request of one
      * address is answered as its lookup would be. An entry whose answer carries {@code cap_reached:
-     * true} is that entry's failure, {@link ErrorKind#QUOTA_EXCEEDED} with the answer as {@link
-     * VPNDetectionException#result()}, as a failing address's is; the batch still returns.
+     * true} is that entry's failure, a {@link CappedAnswerException} with the answer as {@link
+     * CappedAnswerException#result()}, as a failing address's is; the batch still returns.
      */
     public LinkedHashMap<String, BatchResult> lookupBatch(Collection<String> ips, BatchOptions options) {
         Objects.requireNonNull(ips, "ips");
@@ -718,7 +719,7 @@ public final class VPNDetection implements AutoCloseable {
     // A capped answer is a failed lookup: it raises, carrying the answer for a catch that carries on.
     private static Result raiseIfCapped(Result result) {
         if (result.capReached().orElse(false)) {
-            throw VPNDetectionException.capped(result);
+            throw new CappedAnswerException(result);
         }
         return result;
     }
@@ -726,7 +727,7 @@ public final class VPNDetection implements AutoCloseable {
     // A batch entry's value: the answer, or for a capped one the same failure a lookup raises.
     private static BatchResult entryOf(Result result) {
         return result.capReached().orElse(false)
-                ? BatchResult.failed(VPNDetectionException.capped(result))
+                ? BatchResult.failed(new CappedAnswerException(result))
                 : BatchResult.found(result);
     }
 

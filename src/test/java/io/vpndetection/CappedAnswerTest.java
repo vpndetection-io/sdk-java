@@ -2,10 +2,12 @@ package io.vpndetection;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -24,6 +26,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletionException;
 
 /**
  * What a capped answer does: an answer with {@code cap_reached} true (a free key past its
@@ -151,6 +154,123 @@ final class CappedAnswerTest {
             BatchResult entry = client.lookupBatch(List.of(IP)).get(IP);
             assertCapped(entry.error().orElseThrow(), "a batch entry from the cache");
             assertEquals(1, http.calls.size());
+        }
+    }
+
+    // The one error a capped answer is, named: everything assertCapped reads, on the subclass.
+    private static CappedAnswerException assertNamed(VPNDetectionException err, String why) {
+        CappedAnswerException capped = assertInstanceOf(CappedAnswerException.class, err, why);
+        assertCapped(capped, why);
+        assertBasics(capped.result().orElseThrow(), why);
+        return capped;
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"free-key-basics", "cap-reached-answer"})
+    void aCappedLookupThrowsTheNamedSubclass(String name) throws IOException {
+        StubHttpClient http = serving(corpus(name));
+        try (VPNDetection client = VPNDetection.builder().httpClient(http).apiKey("k").retries(2).build()) {
+            CappedAnswerException err = assertThrows(CappedAnswerException.class, () -> client.lookup(IP), name);
+
+            assertNamed(err, name);
+            assertEquals(1, http.calls.size(), name + ": never retried");
+        }
+    }
+
+    @Test
+    void myIpWithAKeyThrowsTheNamedSubclass() throws IOException {
+        ObjectNode body = basics();
+        body.put("ip", "203.0.114.7");
+        StubHttpClient http = StubHttpClient.of(Map.of("myip", StubHttpClient.Route.ok(body.toString())));
+        try (VPNDetection client = VPNDetection.builder().httpClient(http).apiKey("k").retries(2).build()) {
+            CappedAnswerException err = assertThrows(CappedAnswerException.class, client::myIp);
+
+            assertEquals(ErrorKind.QUOTA_EXCEEDED, err.kind());
+            assertEquals(200, err.statusCode().orElseThrow());
+            assertFalse(err.retryable());
+            assertEquals("203.0.114.7", err.result().orElseThrow().ip());
+            assertEquals(Optional.of(true), err.result().orElseThrow().capReached());
+            assertEquals(1, http.calls.size(), "never retried");
+        }
+    }
+
+    @Test
+    void aCappedBatchEntrysValueIsTheNamedSubclass() throws IOException {
+        StubHttpClient http = serving(basics());
+        try (VPNDetection client = VPNDetection.builder().httpClient(http).apiKey("k").build()) {
+            BatchResult entry = client.lookupBatch(List.of(IP)).get(IP);
+
+            assertFalse(entry.isSuccess());
+            assertNamed(entry.error().orElseThrow(), "entry");
+            assertNamed(assertThrows(CappedAnswerException.class, entry::orElseThrow), "orElseThrow");
+        }
+    }
+
+    @Test
+    void aCachedCappedAnswerThrowsTheNamedSubclassOnEveryHit() throws IOException {
+        StubHttpClient http = serving(basics());
+        try (VPNDetection client = VPNDetection.builder().httpClient(http).apiKey("k").build()) {
+            CappedAnswerException first = assertThrows(CappedAnswerException.class, () -> client.lookup(IP));
+            CappedAnswerException second = assertThrows(CappedAnswerException.class, () -> client.lookup(IP));
+            BatchResult entry = client.lookupBatch(List.of(IP)).get(IP);
+
+            assertNamed(second, "a lookup from the cache");
+            assertNamed(entry.error().orElseThrow(), "a batch entry from the cache");
+            assertSame(first.result().orElseThrow(), second.result().orElseThrow(), "the cached answer");
+            assertEquals(1, http.calls.size(), "every hit after the first was answered from the cache");
+        }
+    }
+
+    @Test
+    void anAsyncLookupFailsWithTheNamedSubclass() throws IOException {
+        try (VPNDetection client = VPNDetection.builder().httpClient(serving(basics())).apiKey("k").build()) {
+            CompletionException wrapped = assertThrows(CompletionException.class,
+                    () -> client.lookupAsync(IP).join());
+
+            assertNamed(assertInstanceOf(VPNDetectionException.class, wrapped.getCause()), "lookupAsync");
+        }
+    }
+
+    // The catch every existing caller wrote: it keeps catching, with the kind, the status and the
+    // answer a bare QUOTA_EXCEEDED carried; and the README's catch of the subclass ahead of it.
+    @Test
+    void aCatchOfTheBaseErrorStillCatchesItAndTheSubclassCatchesFirst() throws IOException {
+        try (VPNDetection client = VPNDetection.builder().httpClient(serving(basics())).apiKey("k").build()) {
+            try {
+                client.lookup(IP);
+                fail("a capped answer returned");
+            } catch (VPNDetectionException e) {
+                assertEquals(ErrorKind.QUOTA_EXCEEDED, e.kind());
+                assertEquals(200, e.statusCode().orElseThrow());
+                assertEquals(Optional.of(true), e.result().orElseThrow().capReached());
+            }
+
+            String caught = "none";
+            try {
+                client.lookup(IP);
+            } catch (CappedAnswerException e) {
+                caught = "capped:" + e.result().orElseThrow().ip();
+            } catch (VPNDetectionException e) {
+                caught = "base";
+            }
+            assertEquals("capped:" + IP, caught);
+        }
+    }
+
+    // Only a capped answer is the subclass: a 429 with no Retry-After is the same kind, status 429
+    // and no answer, as the bare error, and a failing entry's value stays the bare error too.
+    @Test
+    void aSpentQuotaThatIsNotACappedAnswerStaysTheBareError() {
+        StubHttpClient http = StubHttpClient.of(Map.of(IP, new StubHttpClient.Route(429,
+                "{\"error\": \"the allowance is spent\"}", Map.of())));
+        try (VPNDetection client = VPNDetection.builder().httpClient(http).apiKey("k").retries(2).build()) {
+            VPNDetectionException err = assertThrows(VPNDetectionException.class, () -> client.lookup(IP));
+
+            assertEquals(VPNDetectionException.class, err.getClass(), "not the capped subclass");
+            assertEquals(ErrorKind.QUOTA_EXCEEDED, err.kind());
+            assertEquals(429, err.statusCode().orElseThrow());
+            assertTrue(err.result().isEmpty());
+            assertEquals(1, http.calls.size(), "a spent quota is sent once");
         }
     }
 

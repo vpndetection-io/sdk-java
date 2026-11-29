@@ -28,10 +28,9 @@ Requires Java 17 or newer. HTTP is the JDK's own `java.net.http.HttpClient`, so 
 **Lookups need no API key to try**: the free plan answers each address's first lookups of the day without one, with the basics: `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname`, `location` and `asn` (the AS's country and RPKI status included, its type not). A free API key answers your organization's first lookups each day with every field, and after them the basics with no cap, which the library raises as `QUOTA_EXCEEDED` from 7.0.0 (see "A capped answer raises"). The Data plan answers every field on every lookup. This library reads `is_anycast`, `hostname` and the AS's country and RPKI status from 7.0.0, and an answer without the AS's type or without `is_vpn` too.
 
 ```java
-import io.vpndetection.ErrorKind;
+import io.vpndetection.CappedAnswerException;
 import io.vpndetection.Result;
 import io.vpndetection.VPNDetection;
-import io.vpndetection.VPNDetectionException;
 
 VPNDetection client = VPNDetection.create();
 
@@ -40,14 +39,10 @@ try {
     System.out.println(result.isVpn().orElse(false));            // true
     System.out.println(result.location().get().getCountry());    // the ISO 3166 country code
     System.out.println(result.asn().get().getName());            // who runs the announcing network
-} catch (VPNDetectionException e) {
-    if (e.kind() == ErrorKind.QUOTA_EXCEEDED && e.result().isPresent()) {
-        // Your organization's lookups with every field are used: the error carries the answer,
-        // which has the basics
-        System.out.println(e.result().get().location().get().getCountry());
-    } else {
-        throw e;
-    }
+} catch (CappedAnswerException e) {
+    // Your organization's lookups with every field are used: the error carries the answer,
+    // which has the basics
+    System.out.println(e.result().get().location().get().getCountry());
 }
 ```
 
@@ -166,7 +161,7 @@ VPNDetection client = VPNDetection.builder()
 VPNDetection clientNoCache = VPNDetection.builder().cacheEnabled(false).build();
 ```
 
-From 7.0.0, a capped answer (`capReached()` true) is cached for a minute at most, so a change to your plan or cap, or the start of the next UTC day, reaches you within a minute; each lookup it answers from the cache raises `QUOTA_EXCEEDED` again.
+From 7.0.0, a capped answer (`capReached()` true) is cached for a minute at most, so a change to your plan or cap, or the start of the next UTC day, reaches you within a minute; each lookup it answers from the cache raises the `CappedAnswerException` again.
 
 ### Private and reserved addresses
 
@@ -207,25 +202,24 @@ try {
 }
 ```
 
-`kind()` is one of `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `RATE_LIMITED`, `QUOTA_EXCEEDED`, `SERVER_ERROR` or `NETWORK`. `statusCode()` and `retryAfter()` are empty when the request produced no response or no `Retry-After`, and `result()` is empty unless the answer was capped (below).
+`kind()` is one of `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `RATE_LIMITED`, `QUOTA_EXCEEDED`, `SERVER_ERROR` or `NETWORK`. `statusCode()` and `retryAfter()` are empty when the request produced no response or no `Retry-After`, and `result()` is empty unless the answer was capped, a `CappedAnswerException` (below).
 
 Note that `RATE_LIMITED` and `QUOTA_EXCEEDED` both arrive as HTTP 429 and are not the same thing. A rate limit is when the API faces extreme traffic bursts and so retrying later works; but a spent quota needs your allowance raised or the window to roll over. The library retries rate limits for you, but not if your quota is exceeded. A lookup without an API key, past its address's lookups for the day, is a spent quota: it is sent once, the error carries the API's message, and a free API key answers past it.
 
 ### A capped answer raises
 
-From 7.0.0, an answer past your organization's allowance (a free key's full lookups for the UTC day, a paid key's quota or overage cap) has the basics and `capReached()` true, and the lookup raises it as `QUOTA_EXCEEDED` instead of returning it, so an integration never runs on without the fields it was built on and nobody notices. The error has status 200, is never retried, says that the organization's lookups with every field are used and this answer has the basics, and carries the answer as `result()`, where `isVpn()` is empty and the AS's `getType()` is null:
+From 7.0.0, an answer past your organization's allowance (a free key's full lookups for the UTC day, a paid key's quota or overage cap) has the basics and `capReached()` true, and the lookup raises it instead of returning it, so an integration never runs on without the fields it was built on and nobody notices. The error is a `CappedAnswerException`, a `VPNDetectionException` of kind `QUOTA_EXCEEDED` with status 200 that is never retried. It says that the organization's lookups with every field are used and this answer has the basics, and carries the answer as `result()`, where `isVpn()` is empty and the AS's `getType()` is null:
 
 ```java
 try {
     Result result = client.lookup("45.83.91.1");
-} catch (VPNDetectionException e) {
-    if (e.kind() == ErrorKind.QUOTA_EXCEEDED && e.result().isPresent()) {
-        Result basics = e.result().get();   // location, asn and hostname, with no is_vpn
-    }
+} catch (CappedAnswerException e) {
+    // e.kind() == ErrorKind.QUOTA_EXCEEDED, e.retryable() is false
+    Result basics = e.result().get();   // location, asn and hostname, with no is_vpn
 }
 ```
 
-`myIp()` with a key raises the same way, and so does each lookup of a cached capped answer. In a batch, the entry for a capped address is that error as its value, as a failing address's is, and the batch still returns. Catching the error is the one way to carry on: no option turns it off. A private address and a lookup without a key never carry the flag, so they never raise.
+`myIp()` with a key raises the same way, and so does each lookup of a cached capped answer. In a batch, the entry for a capped address is that error as its value (`entry.error()`, or `orElseThrow()`), as a failing address's is, and the batch still returns. A `catch (VPNDetectionException e)` still catches it, with the same kind, status and `result()`; any other `QUOTA_EXCEEDED`, a spent allowance's 429, is a plain `VPNDetectionException` whose `result()` is empty. Catching the error is the one way to carry on: no option turns it off. A private address and a lookup without a key never carry the flag, so they never raise.
 
 ### Timeouts
 
