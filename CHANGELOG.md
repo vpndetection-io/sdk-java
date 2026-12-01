@@ -2,6 +2,54 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 6.2.2 are described by their release commits.
 
+## 7.0.0 - 2026-12-01
+
+### Breaking changes
+
+- Raise quota_exceeded for an answer past the organization's allowance ([`3591c9b`](https://github.com/vpndetection-io/sdk-java/commit/3591c9b7cd392a6f76e546c96f76bcf54d55c18d))
+- Read a tier, standing, license type, format or outcome the API adds ([`5004b37`](https://github.com/vpndetection-io/sdk-java/commit/5004b3783d5682b9e16c8e06fa94c404b8cab772))
+- Re-pin the spec to 2026.11.15: Asn.getAsn() is a Long, so any AS number reads ([`639b518`](https://github.com/vpndetection-io/sdk-java/commit/639b518a9b4b82137cd2629ad216d554fa9dce93))
+- Re-pin the spec to 2026.11.21: an AS's country and RPKI status are required, and SatelliteDetail.getAsn() is a Long ([`e87e038`](https://github.com/vpndetection-io/sdk-java/commit/e87e0388fa4bdf2322a912bf7667cac5c367062a))
+- Re-pin the spec to 2026.11.25: a bot's and a service's seen days are LocalDate ([`a84eb7f`](https://github.com/vpndetection-io/sdk-java/commit/a84eb7f8fadf48bd3756d3c7ee29be058cd8ef43))
+
+### Features
+
+- Throw a named CappedAnswerException for a capped answer ([`607b53d`](https://github.com/vpndetection-io/sdk-java/commit/607b53d8b7ba71477f754b097db98e7a7d80a490))
+- Read a free key's answer past its day's full answers, which has no is_vpn ([`059ab57`](https://github.com/vpndetection-io/sdk-java/commit/059ab57dd9267b7ac01f09a266abb69e418424cf))
+- Send a visitor's user agent with a lookup or a batch ([`c5b7a54`](https://github.com/vpndetection-io/sdk-java/commit/c5b7a549dd5a2ae8dc7193f8f215e734cfac8f04))
+- Let a verified crawler through the middleware with allowBots ([`95453af`](https://github.com/vpndetection-io/sdk-java/commit/95453af5a09e79b660089503d43f1ac7fa189e6d))
+- Middleware: allowBots sends only a crawler's User-Agent, at most four an address ([`855037c`](https://github.com/vpndetection-io/sdk-java/commit/855037c9c78eac4b5c25bc2ae2cf504299623829))
+- Match a block condition against a list member when any element matches ([`05bb6ca`](https://github.com/vpndetection-io/sdk-java/commit/05bb6ca4e4f9bbd2637e7e363d3be01e7cbac4d0))
+- Read is_bot and bot on every answer, and let a block condition name them ([`bbf681c`](https://github.com/vpndetection-io/sdk-java/commit/bbf681ce7ca55d88fb4a8581af360304ef22492e))
+- Read the anycast, network, service, company and abuse members of an answer ([`e296f50`](https://github.com/vpndetection-io/sdk-java/commit/e296f507f2e00f9adc465ccbbe66f99b1f5fe924))
+- Let a block condition name an answer's new members ([`ddb61dc`](https://github.com/vpndetection-io/sdk-java/commit/ddb61dc8f3de53858ec6a9e59d919e1cd3dfd52f))
+- Read cap_reached past a paid plan's overage cap, and re-pin the spec ([`87f2f98`](https://github.com/vpndetection-io/sdk-java/commit/87f2f98cdd7efa3be46d60aca347348bb8b91490))
+- Re-pin the spec to 2026.11.14: is_bogon on every answer, and provider_name beside each provider ([`b960641`](https://github.com/vpndetection-io/sdk-java/commit/b96064176b69677f2768c998de196c32c1838f4a))
+- Read the plan's name, what to show beside the key you compare ([`73aff9e`](https://github.com/vpndetection-io/sdk-java/commit/73aff9e8a26bff0aebd47aa66b24ed64f4dd4c03))
+- Name the library in every request's User-Agent ([`e073d0b`](https://github.com/vpndetection-io/sdk-java/commit/e073d0b8da46e132dafc7ad9d3478bd1437cef26))
+
+### Fixes
+
+- Re-pin the spec to 2026.11.30: the identity's credential and the member list, and the cap's wording ([`2340925`](https://github.com/vpndetection-io/sdk-java/commit/23409252488ada82a5fdd4da0c319da31672185f))
+- Describe the free plan as the API does, and say when is_vpn is absent ([`1ec0169`](https://github.com/vpndetection-io/sdk-java/commit/1ec0169df2ef162556717e4f2d09be29f3edc222))
+- Middleware: a bogon's answer reports no missing member ([`0780935`](https://github.com/vpndetection-io/sdk-java/commit/078093525bc216aeb05a19494f9583a808120ab1))
+- Say what can end a spent trial's cached answer ([`80eeb80`](https://github.com/vpndetection-io/sdk-java/commit/80eeb804be3aef498401c4f8736d3204b0dee1c2))
+- Re-pin the spec to 2026.11.27, and stop calling a spent trial renewed ([`ed7c603`](https://github.com/vpndetection-io/sdk-java/commit/ed7c60337834972df76a08769b53b3b42bc29a5a))
+- Read a keyless answer without the AS's type, and report a condition on it ([`1374df8`](https://github.com/vpndetection-io/sdk-java/commit/1374df84853b994604e49006c9b8b07a21ed8c82))
+- Re-pin the spec to 2026.11.26: an AS's type and is_bot are a paid plan's ([`48143c6`](https://github.com/vpndetection-io/sdk-java/commit/48143c6d36c016364592faee43af3c8cb6a21781))
+- Middleware: a condition on the verdict is no plan gap for a request that sent no agent ([`94dcbe4`](https://github.com/vpndetection-io/sdk-java/commit/94dcbe4982717a9047d0092c7c3bab91e5878a25))
+- Say a field is on a paid plan, never every paid plan or Scale and above ([`df8feb9`](https://github.com/vpndetection-io/sdk-java/commit/df8feb9bf0ff735ee88acf17bf663d29f763971b))
+- Cache a spent trial's or a reached cap's answer for a minute at most ([`cc0dd91`](https://github.com/vpndetection-io/sdk-java/commit/cc0dd91e98c8c1352ec0772b5a5effc82e1fdae3))
+- Re-pin the spec to 2026.11.20 and regenerate ([`476c7a2`](https://github.com/vpndetection-io/sdk-java/commit/476c7a25ad9dd7912f2ff9e377ec2bb5152a73a8))
+- Describe the free plan's usage as its trial, with no period ([`4742592`](https://github.com/vpndetection-io/sdk-java/commit/474259244a43d9321ba31633aa67ae627d3f9bf2))
+- Re-pin the spec to 2026.11.18: a key over plain HTTP is refused ([`dd67af2`](https://github.com/vpndetection-io/sdk-java/commit/dd67af2f1b97f877049a6e646433d6c284a9ef1f))
+- Say that a batch request of one address is answered as its lookup ([`6b0464b`](https://github.com/vpndetection-io/sdk-java/commit/6b0464bf62888742ff5659afe86b4d4884f7d367))
+- Re-pin the spec to 2026.11.12: plainer words on the 401 and the batch rate limit ([`d8679ca`](https://github.com/vpndetection-io/sdk-java/commit/d8679ca5fd02ed7c34a2fcef685b9c5068ce4fa0))
+- Say Unlimited, the free plan, never the Unlimited tier, and re-pin the spec ([`e2d0c62`](https://github.com/vpndetection-io/sdk-java/commit/e2d0c62390b7273a6932569272bc5c067005f780))
+- Say the free plan's daily trial, never a trial key, and re-pin the spec ([`d910407`](https://github.com/vpndetection-io/sdk-java/commit/d91040708482d33ac72af511f068fbe2431e45e2))
+- Name the Unlimited tier and its terms, and re-pin the spec ([`917291f`](https://github.com/vpndetection-io/sdk-java/commit/917291f825789d941ab81c34871be3de353d7083))
+- Re-pin the spec's 2026.11.11 rebuild: plainer words on lookups without a key ([`553efcc`](https://github.com/vpndetection-io/sdk-java/commit/553efcce44bfd8d4b123a9510ac32af8d3d9c20b))
+
 ## 6.13.0 - 2026-11-11
 
 ### Features
