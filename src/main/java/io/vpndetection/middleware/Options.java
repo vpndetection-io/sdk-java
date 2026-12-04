@@ -12,8 +12,8 @@ import java.util.function.Predicate;
 /**
  * How a middleware behaves.
  *
- * <p>Everything is optional except that you almost certainly want an {@code apiKey}: the free
- * allowance is counted per source address, and a server is one source address.
+ * <p>Everything is optional except that you almost certainly want an {@code apiKey} on the client
+ * you build the middleware from: a lookup is answered on its organization's quota.
  */
 public final class Options<R> {
     /** What to do when a condition names a member the plan does not serve. */
@@ -92,8 +92,8 @@ public final class Options<R> {
     /**
      * What to block on. Leave it unset to only enrich the request and leave the decision to your
      * own code. A list means OR: any one entry blocking is enough. A term on {@code is_bot} or
-     * {@code asn.type}, paid members, can never match without a key: it is reported missing, by its
-     * path for the AS's type.
+     * {@code asn.type}, paid members, can never match on a free key's answer: it is reported missing,
+     * by its path for the AS's type.
      */
     public Options<R> blockCondition(List<Map<String, Object>> blockCondition) {
         this.blockCondition = blockCondition;
@@ -130,9 +130,9 @@ public final class Options<R> {
      * could only be {@code not_bot}. One address is looked up with at most {@link
      * Core#MAX_AGENTS_PER_ADDRESS} crawler agents an hour: past those its lookup sends none, and a
      * request passes as a crawler only where the answer's {@code bot.verified} is true. The verdict
-     * needs every field, a paid plan or a free key's full answers for the day: once an agent was sent and a served answer
+     * needs every field, which a paid plan answers: once an agent was sent and a served answer
      * carries no verdict, that is reported once under {@link #onMissingField}. The {@code bot} verdict
-     * is a paid member too, so an app without a key gets no bot pass. Off, no agent is
+     * is a paid member too, so an app on a free key gets no bot pass. Off, no agent is
      * sent, so the client's cache keeps one entry per address rather than one per agent. A
      * condition naming {@code user_agent} (refusing a {@code spoofed} crawler) can match only with
      * this on, and is no plan gap for a request that sent no agent.

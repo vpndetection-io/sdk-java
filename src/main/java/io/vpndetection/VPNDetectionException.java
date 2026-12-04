@@ -56,16 +56,16 @@ public class VPNDetectionException extends RuntimeException {
      * How long the API asked us to wait, from its {@code Retry-After} header.
      *
      * <p>Present only on a transient rate limit. Its absence on a 429 is what marks a spent
-     * allowance, which no amount of retrying will clear.
+     * quota, which no amount of retrying will clear until the quota resets.
      */
     public Optional<Duration> retryAfter() {
         return Optional.ofNullable(retryAfter);
     }
 
     /**
-     * The answer a capped lookup came back with, which has the basics: present on a
-     * {@link CappedAnswerException}, empty on every other failure. A catch that wants to carry on
-     * reads it here.
+     * The answer a capped lookup came back with (an answer whose {@code cap_reached} is true, none
+     * today): present on a {@link CappedAnswerException}, empty on every other failure. A catch that
+     * wants to carry on reads it here.
      */
     public Optional<Result> result() {
         return Optional.ofNullable(result);

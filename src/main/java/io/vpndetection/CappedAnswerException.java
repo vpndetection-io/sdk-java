@@ -1,15 +1,15 @@
 package io.vpndetection;
 
 /**
- * An answer with {@code cap_reached} true: the organization's lookups with every field are used
- * (a free key's for the UTC day, a paid key's quota or overage cap), so the API answered with the
- * basics. It is {@link ErrorKind#QUOTA_EXCEEDED}, never retried, with status 200, and carries the
- * answer as {@link #result()}, so a catch still has the basics. No client option turns it off.
+ * An answer whose {@code cap_reached} is true (none is today), as the error it raises, so an
+ * integration never runs on without the fields it was built on. It is {@link
+ * ErrorKind#QUOTA_EXCEEDED}, never retried, with status 200, and carries the answer as {@link
+ * #result()}, so a catch still has it. No client option turns it off.
  *
- * <p>A lookup, {@code myIp} with a key and a batch entry's value are one, fresh or from the cache.
- * A catch of {@link VPNDetectionException} still catches it. Any other {@code QUOTA_EXCEEDED}, a
- * 429 for one, is a plain {@link VPNDetectionException} with no {@link #result()}. A bogon and an
- * answer without a key never carry the flag, so they never raise it.
+ * <p>A lookup, {@code myIp} and a batch entry's value are one, fresh or from the cache. A catch of
+ * {@link VPNDetectionException} still catches it. Any other {@code QUOTA_EXCEEDED}, a 429 for a
+ * spent quota, is a plain {@link VPNDetectionException} with no {@link #result()}. A bogon never
+ * carries the flag, so it never raises.
  */
 public final class CappedAnswerException extends VPNDetectionException {
     private static final long serialVersionUID = 1L;

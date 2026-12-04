@@ -20,10 +20,9 @@ final class Tiers {
      * <p>{@code widens} is what the rung promises against whichever observable rung sits below it:
      * the first paid tier serves strictly more than no key; every paid plan answers the same
      * fields, so a higher paid tier only keeps what the one under it serves. The free rung's key
-     * is on the free plan: its answer has every field on its organization's first lookups of the UTC
-     * day and the basics after, {@code cap_reached} saying which and the client raising {@code
-     * quota_exceeded} for the second, so it promises nothing and is never the rung a later one is
-     * compared against.
+     * is on the free plan: its answer is the core answer and no paid field, on its organization's
+     * quota, and a lookup past the quota is a 429 the client raises as {@code quota_exceeded}, so it
+     * promises nothing and is never the rung a later one is compared against.
      *
      * <p>Field COUNTS are deliberately absent. Pinning "starter answers seven fields" turns a
      * pricing change into a red SDK build; the relation between the tiers is what the client
@@ -42,7 +41,7 @@ final class Tiers {
         return RUNGS.get(0);
     }
 
-    /** A key on the free plan, whose answer is full or the basics by its organization's lookups that day. */
+    /** A key on the free plan, whose answer is the core answer while its organization's quota lasts. */
     static Rung free() {
         return RUNGS.get(1);
     }

@@ -36,8 +36,8 @@ public class LookupOptions {
 
     /**
      * The {@code User-Agent} header of the request you are deciding on, sent as {@code user_agent}.
-     * With every field, on a paid plan or a free key's full answers for the day, the answer then carries {@link
-     * Result#userAgent()}: the agent it names, and whether this address bears that out. Empty or
+     * With every field, on a paid plan, the answer then carries {@link Result#userAgent()}: the
+     * agent it names, and whether this address bears that out. Empty or
      * null sends none. Sent whatever its length: the API reads its first 1024 characters. An answer
      * for an agent is cached apart from the address's plain answer and from another agent's. A
      * bogon is answered locally and carries none.

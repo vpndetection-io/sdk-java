@@ -108,7 +108,7 @@ public final class VPNDetection implements AutoCloseable {
         return new Builder();
     }
 
-    /** A client without a key, with every default. */
+    /** A client with every default. Most callers want {@link #builder()}, to pass an API key. */
     public static VPNDetection create() {
         return builder().build();
     }
@@ -137,10 +137,11 @@ public final class VPNDetection implements AutoCloseable {
      * cached for this instance.
      *
      * @throws CappedAnswerException (a {@link VPNDetectionException} of kind {@link
-     *     ErrorKind#QUOTA_EXCEEDED}, status 200, never retried) when the answer carries {@code
-     *     cap_reached: true}: the organization's lookups with every field are used, and {@link
-     *     CappedAnswerException#result()} is the answer, which has the basics. A cached one raises
-     *     again on every call, and no option turns it off.
+     *     ErrorKind#QUOTA_EXCEEDED}, status 200, never retried) when the answer's {@code
+     *     cap_reached} is true (none is today), and {@link CappedAnswerException#result()} is the
+     *     answer. A cached one raises again on every call, and no option turns it off. A spent
+     *     quota is a 429 without {@code Retry-After}, a plain {@link VPNDetectionException} of kind
+     *     {@link ErrorKind#QUOTA_EXCEEDED} that is never retried.
      */
     public Result lookup(String ip, LookupOptions options) {
         Objects.requireNonNull(ip, "ip");
@@ -256,7 +257,7 @@ public final class VPNDetection implements AutoCloseable {
      * Classify the address this client is calling from.
      *
      * <p>The same answer {@code lookup} would give for that address, at the same cost against your
-     * allowance. The address is the one our edge observed, so a call made through a proxy or a VPN
+     * organization's quota. The address is the one our edge observed, so a call made through a proxy or a VPN
      * reports the exit it left through - usually the point of asking.
      *
      * <p>Deliberately NOT cached. The cache is keyed by address, and which address this is IS the
@@ -292,13 +293,11 @@ public final class VPNDetection implements AutoCloseable {
      * and means something quite different: one is which address you are calling FROM, the other is
      * what the key you are calling WITH may spend.
      *
-     * <p>Unlike a lookup there is no useful unauthenticated answer, so a client built without an API
-     * key gets an unauthorized error rather than a partial one.
+     * <p>Needs an API key, and fails as {@link ErrorKind#UNAUTHORIZED} otherwise.
      *
-     * <p>Usage counts against the ALLOWANCE WINDOW - on a paid plan the anniversary of the
-     * subscription, not the calendar month and not the billing period, and on the free plan the UTC
-     * day - and it is the same number a lookup is gated on. It can lag by a few seconds, because
-     * requests are counted in memory and flushed in aggregate.
+     * <p>Usage counts against your organization's quota, from {@code getWindowStart()} to {@code
+     * getWindowEnd()}, and it is the same number a lookup is gated on. It can lag by a few
+     * seconds, because requests are counted in memory and flushed in aggregate.
      *
      * <p>Deliberately NOT cached: the whole point is what has been spent, and a cached answer is a
      * wrong one within seconds of the next request.
@@ -349,11 +348,10 @@ public final class VPNDetection implements AutoCloseable {
      * error as its value, so one bad entry cannot lose the rest of the answers: the API reports a
      * per-entry failure with the status the single lookup would have answered, and a chunk that
      * fails as a whole marks every address in it. Iteration order is the order the addresses were
-     * first seen in the input. The batch endpoint needs a paid plan: without a key every address in
-     * a request of two or more carries an {@link ErrorKind#UNAUTHORIZED} error, and a free-plan
-     * key's request of two or more a {@link ErrorKind#BAD_REQUEST} (HTTP 402). A request of one
-     * address is answered as its lookup would be. An entry whose answer carries {@code cap_reached:
-     * true} is that entry's failure, a {@link CappedAnswerException} with the answer as {@link
+     * first seen in the input. The batch endpoint needs a paid plan: a free-plan key's request of two
+     * or more addresses is a {@link ErrorKind#BAD_REQUEST} (HTTP 402). A request of one address is
+     * answered as its lookup would be. An entry whose answer's {@code cap_reached}
+     * is true is that entry's failure, a {@link CappedAnswerException} with the answer as {@link
      * CappedAnswerException#result()}, as a failing address's is; the batch still returns.
      */
     public LinkedHashMap<String, BatchResult> lookupBatch(Collection<String> ips, BatchOptions options) {
@@ -483,8 +481,7 @@ public final class VPNDetection implements AutoCloseable {
 
     /**
      * Sign a person in with OAuth's device flow, so a program on their machine is handed one of their
-     * API keys instead of asking them to paste it. These requests never carry this client's key, so a
-     * client built without one serves them the same.
+     * API keys instead of asking them to paste it. These requests never carry this client's key.
      */
     public OauthApi oauth() {
         return oauth;
@@ -707,10 +704,9 @@ public final class VPNDetection implements AutoCloseable {
     /** The longest a capped answer stays cached. */
     static final Duration REDUCED_ANSWER_LIFE = Duration.ofSeconds(60);
 
-    // A capped answer (cap_reached true: the organization's allowance is used) can change as soon as
-    // the organization's plan or cap does, or the UTC day turns, so it is kept a minute at most
-    // rather than the whole TTL. It is still kept, so a busy address is asked once a minute, and
-    // every hit raises again.
+    // A capped answer (capReached true, none is served now) can change as soon as the
+    // organization's plan or cap does, so it is kept a minute at most rather than the whole TTL. It
+    // is still kept, so a busy address is asked once a minute, and every hit raises again.
     static Duration lifeOf(Result result, Duration ttl) {
         boolean reduced = result.capReached().orElse(false);
         return reduced && ttl.compareTo(REDUCED_ANSWER_LIFE) > 0 ? REDUCED_ANSWER_LIFE : ttl;
@@ -778,11 +774,9 @@ public final class VPNDetection implements AutoCloseable {
         private Builder() {}
 
         /**
-         * Your API key. Without one the free plan answers each address's first lookups of the day:
-         * {@code ip}, {@code is_vpn}, the Tor and relay members, {@code is_anycast}, {@code hostname},
-         * {@code location} and {@code asn}. A free key answers your organization's first lookups each
-         * day with every field, and the basics with no cap. A batch needs a key on a paid plan. The
-         * key is trimmed, and one of blanks alone is no key.
+         * Your API key: create a free one in the console at https://app.vpndetection.io, and read it
+         * from your environment ({@code VPNDETECTION_API_KEY}). A batch needs a key on a paid plan.
+         * The key is trimmed, and one of blanks alone is no key.
          *
          * @throws IllegalArgumentException for a key holding a control character or a character
          *     outside ASCII, which no call could send.
@@ -820,7 +814,7 @@ public final class VPNDetection implements AutoCloseable {
         /**
          * How long an answer stays fresh. Default 1 hour. An answer whose {@link
          * Result#capReached()} is true stays a minute at most, since it can change as soon as the
-         * organization's plan or cap does, or the UTC day turns, and every hit raises again.
+         * organization's plan or cap does, and every hit raises again.
          */
         public Builder cacheTtl(Duration cacheTtl) {
             this.cacheTtl = Objects.requireNonNull(cacheTtl, "cacheTtl");

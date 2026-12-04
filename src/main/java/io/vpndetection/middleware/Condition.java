@@ -56,7 +56,7 @@ public final class Condition {
 
     /**
      * The members a condition names that this answer did not carry: a top-level member by its name
-     * ({@code is_vpn} among them, for a free key's answer past its day's full answers), and a member
+     * ({@code is_hosting} among them, for a free key's answer), and a member
      * inside {@code asn} that the free plan leaves out by its path ({@code asn.type}).
      *
      * <p>A field your plan does not include is absent rather than false, so a condition naming one

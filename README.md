@@ -25,42 +25,41 @@ Requires Java 17 or newer. HTTP is the JDK's own `java.net.http.HttpClient`, so 
 
 ## Usage
 
-**Lookups need no API key to try**: the free plan answers each address's first lookups of the day without one, with the basics: `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname`, `location` and `asn` (the AS's country and RPKI status included, its type not). A free API key answers your organization's first lookups each day with every field, and after them the basics with no cap, which the library raises as `QUOTA_EXCEEDED` from 7.0.0 (see "A capped answer raises"). The Data plan answers every field on every lookup. This library reads `is_anycast`, `hostname` and the AS's country and RPKI status from 7.0.0, and an answer without the AS's type or without `is_vpn` too.
+**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io) and pass it in. A free key answers the core answer on its organization's quota: `ip`, `is_bogon`, `is_vpn`, Tor and relay detection with their detail, `is_anycast`, `hostname`, `location` to the country and `asn` with the AS's country and RPKI status (its type not). Past the quota, each lookup raises `QUOTA_EXCEEDED` until the quota resets (see "Errors"). The Data plan answers every field ([pricing](https://vpndetection.io/pricing)). This library reads `is_anycast`, `hostname` and the AS's country and RPKI status from 7.0.0, and an answer without the AS's type too.
 
 ```java
-import io.vpndetection.CappedAnswerException;
+import io.vpndetection.ErrorKind;
 import io.vpndetection.Result;
 import io.vpndetection.VPNDetection;
+import io.vpndetection.VPNDetectionException;
 
-VPNDetection client = VPNDetection.create();
+VPNDetection client = VPNDetection.builder()
+        .apiKey(System.getenv("VPNDETECTION_API_KEY"))
+        .build();
 
 try {
     Result result = client.lookup("45.83.91.1");
     System.out.println(result.isVpn().orElse(false));            // true
     System.out.println(result.location().get().getCountry());    // the ISO 3166 country code
     System.out.println(result.asn().get().getName());            // who runs the announcing network
-} catch (CappedAnswerException e) {
-    // Your organization's lookups with every field are used: the error carries the answer,
-    // which has the basics
-    System.out.println(e.result().get().location().get().getCountry());
+} catch (VPNDetectionException e) {
+    if (e.kind() == ErrorKind.QUOTA_EXCEEDED) {
+        // Your organization's quota is spent: retrying cannot help until the quota resets.
+    }
 }
 ```
 
 Build the client once and keep it. It owns a connection pool, a cache and a thread pool, and it is thread safe.
 
-### With an API key
+### On the Data plan
 
-A paid plan answers every field on every lookup: `is_hosting`, `is_cdn` and the four proxy flags as well, the AS's type, and the provider (its ID and its name), confidence and last-seen detail behind each flag; and, read from 7.0.0, `is_bot`, `bot` (whose bot uses the address, what it does and whether its operator vouches for it), `is_carrier`, `is_satellite`, `is_ssh`, `is_smtp`, `is_web`, `is_dns_resolver` and `is_bittorrent` with the detail behind each, the location's region, city, postal code and coordinates, and the address's `company` and `abuse` contact. Its quotas differ only in how many lookups they include, and a free key answers every field on your organization's first lookups each day. Create a key in the [console](https://app.vpndetection.io), then pass it in:
+The Data plan answers every field: `is_hosting`, `is_cdn` and the four proxy flags as well, the AS's type, and the provider (its ID and its name), confidence and last-seen detail behind each flag; and, read from 7.0.0, `is_bot`, `bot` (whose bot uses the address, what it does and whether its operator vouches for it), `is_carrier`, `is_satellite`, `is_ssh`, `is_smtp`, `is_web`, `is_dns_resolver` and `is_bittorrent` with the detail behind each, the location's region, city, postal code and coordinates, and the address's `company` and `abuse` contact. Plans differ by quota alone.
 
 ```java
-VPNDetection client = VPNDetection.builder()
-        .apiKey(System.getenv("VPNDETECTION_API_KEY"))
-        .build();
-
 Result result = client.lookup("45.83.91.1");
 System.out.println(result.isVpn().orElse(false));            // true
-System.out.println(result.isHosting());                      // Optional[true], on a paid plan
-System.out.println(result.vpn().get().getProvider());        // "nordvpn", on a paid plan
+System.out.println(result.isHosting());                      // Optional[true], on the Data plan
+System.out.println(result.vpn().get().getProvider());        // "nordvpn", on the Data plan
 ```
 
 ### Your own address
@@ -70,7 +69,7 @@ Result result = client.myIp();
 System.out.println(result.ip());   // the address we saw this call come from
 ```
 
-Same answer `lookup` would give for that address, and the same cost against your allowance. It is deliberately not cached: which address you are is the whole question, and a machine that moves between networks would otherwise be told where it used to be.
+Same answer `lookup` would give for that address, and the same cost against your organization's quota. It is deliberately not cached: which address you are is the whole question, and a machine that moves between networks would otherwise be told where it used to be.
 
 ### Your plan and usage
 
@@ -79,10 +78,10 @@ Entitlement acct = client.myEntitlement();
 System.out.println(acct.getPlan().getName());        // Data, what to show (from 7.0.0)
 System.out.println(acct.getPlan().getKey());         // data_4, what to compare against
 System.out.println(acct.getUsage().getRequests());  // 580
-System.out.println(acct.getUsage().getWindowEnd()); // when the allowance resets
+System.out.println(acct.getUsage().getWindowEnd()); // when the quota resets
 ```
 
-Usage counts against the anniversary of your subscription on a paid plan, not the calendar month and not the billing period, and against the UTC day's lookups answered with every field on the free plan; it is the same number a lookup is gated on. `getHardLimit()` is `null` on an uncapped plan, which is not the same as zero.
+Usage counts against your organization's quota, from `getWindowStart()` to `getWindowEnd()`: the same number a lookup is gated on. `getHardLimit()` is where answers stop (on the free plan, the quota); `null` means never, the normal state of a paid plan with no overage cap, which is not the same as zero.
 
 From 7.0.0, show `getName()` and compare against `getKey()`: a plan's name can change, and its key never does.
 
@@ -122,7 +121,7 @@ client.lookupBatchAsync(manyIps).thenAccept(results -> System.out.println(result
 
 ### A visitor's user agent
 
-From 7.0.0, pass the `User-Agent` of the request you are deciding on, and with every field (a paid plan, or a free key's full answers for the day) the answer says whose bot it names and whether this address bears that out, so a real crawler can be told from one forging its agent:
+From 7.0.0, pass the `User-Agent` of the request you are deciding on, and on a paid plan the answer says whose bot it names and whether this address bears that out, so a real crawler can be told from one forging its agent:
 
 ```java
 Result result = client.lookup(ip, new LookupOptions().userAgent(request.getHeader("User-Agent")));
@@ -134,14 +133,16 @@ Map<String, BatchResult> results = client.lookupBatch(ips, new BatchOptions().us
         "66.249.66.1", "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)")));
 ```
 
-The verdict is `VERIFIED`, `SPOOFED`, `UNVERIFIABLE` or `NOT_BOT`. `userAgent` works on `myIp` too, and on a batch it is every address's agent except one `userAgents` names. An empty agent sends none, and `userAgent()` is empty without a key, on a free key past its day's full answers, and for a private or reserved address. An answer for an address and an agent is cached apart from that address's plain answer.
+The verdict is `VERIFIED`, `SPOOFED`, `UNVERIFIABLE` or `NOT_BOT`. `userAgent` works on `myIp` too, and on a batch it is every address's agent except one `userAgents` names. An empty agent sends none, and `userAgent()` is empty on a free key, which leaves it out, and for a private or reserved address. An answer for an address and an agent is cached apart from that address's plain answer.
 
 ### Caching
 
 Answers are cached by default, so repeat lookups of the same address are free:
 
 ```java
-VPNDetection client = VPNDetection.create();
+VPNDetection client = VPNDetection.builder()
+        .apiKey(System.getenv("VPNDETECTION_API_KEY"))
+        .build();
 
 Result result = client.lookup("45.83.91.1");
 System.out.println(result.isVpn().orElse(false));   // true, API request
@@ -154,14 +155,18 @@ You can change the default cache variables (max size, TTL, etc) on initializatio
 
 ```java
 VPNDetection client = VPNDetection.builder()
+        .apiKey(System.getenv("VPNDETECTION_API_KEY"))
         .cacheSize(50_000)
         .cacheTtl(Duration.ofHours(6))
         .build();
 
-VPNDetection clientNoCache = VPNDetection.builder().cacheEnabled(false).build();
+VPNDetection clientNoCache = VPNDetection.builder()
+        .apiKey(System.getenv("VPNDETECTION_API_KEY"))
+        .cacheEnabled(false)
+        .build();
 ```
 
-From 7.0.0, a capped answer (`capReached()` true) is cached for a minute at most, so a change to your plan or cap, or the start of the next UTC day, reaches you within a minute; each lookup it answers from the cache raises the `CappedAnswerException` again.
+From 7.0.0, an answer whose `capReached()` is true (none is today) is cached for a minute at most, and each lookup it answers from the cache raises the `CappedAnswerException` again.
 
 ### Private and reserved addresses
 
@@ -202,31 +207,34 @@ try {
 }
 ```
 
-`kind()` is one of `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `RATE_LIMITED`, `QUOTA_EXCEEDED`, `SERVER_ERROR` or `NETWORK`. `statusCode()` and `retryAfter()` are empty when the request produced no response or no `Retry-After`, and `result()` is empty unless the answer was capped, a `CappedAnswerException` (below).
+`kind()` is one of `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `RATE_LIMITED`, `QUOTA_EXCEEDED`, `SERVER_ERROR` or `NETWORK`. `statusCode()` and `retryAfter()` are empty when the request produced no response or no `Retry-After`, and `result()` is empty unless the answer's `capReached()` was true, a `CappedAnswerException` (below).
 
-Note that `RATE_LIMITED` and `QUOTA_EXCEEDED` both arrive as HTTP 429 and are not the same thing. A rate limit is when the API faces extreme traffic bursts and so retrying later works; but a spent quota needs your allowance raised or the window to roll over. The library retries rate limits for you, but not if your quota is exceeded. A lookup without an API key, past its address's lookups for the day, is a spent quota: it is sent once, the error carries the API's message, and a free API key answers past it.
+Note that `RATE_LIMITED` and `QUOTA_EXCEEDED` both arrive as HTTP 429 and are not the same thing. A rate limit is when the API faces extreme traffic bursts and so retrying later works; but a spent quota lasts until the quota resets (or, for a paid key's overage cap, until it is raised). The library retries rate limits for you, but not a spent quota: it is a 429 without `Retry-After`, sent once, and the error carries the API's message.
 
 ### A capped answer raises
 
-From 7.0.0, an answer past your organization's allowance (a free key's full lookups for the UTC day, a paid key's quota or overage cap) has the basics and `capReached()` true, and the lookup raises it instead of returning it, so an integration never runs on without the fields it was built on and nobody notices. The error is a `CappedAnswerException`, a `VPNDetectionException` of kind `QUOTA_EXCEEDED` with status 200 that is never retried. It says that the organization's lookups with every field are used and this answer has the basics, and carries the answer as `result()`, where `isVpn()` is empty and the AS's `getType()` is null:
+The API answers a spent quota with a 429, raised as `QUOTA_EXCEEDED`. From 7.0.0, an answer whose `capReached()` is true (none is today) raises too, instead of returning, so an integration never runs on without the fields it was built on and nobody notices. The error is a `CappedAnswerException`, a `VPNDetectionException` of kind `QUOTA_EXCEEDED` with status 200 that is never retried, and it carries the answer as `result()`:
 
 ```java
 try {
     Result result = client.lookup("45.83.91.1");
 } catch (CappedAnswerException e) {
     // e.kind() == ErrorKind.QUOTA_EXCEEDED, e.retryable() is false
-    Result basics = e.result().get();   // location, asn and hostname, with no is_vpn
+    Result answer = e.result().get();   // the answer it carried
 }
 ```
 
-`myIp()` with a key raises the same way, and so does each lookup of a cached capped answer. In a batch, the entry for a capped address is that error as its value (`entry.error()`, or `orElseThrow()`), as a failing address's is, and the batch still returns. A `catch (VPNDetectionException e)` still catches it, with the same kind, status and `result()`; any other `QUOTA_EXCEEDED`, a spent allowance's 429, is a plain `VPNDetectionException` whose `result()` is empty. Catching the error is the one way to carry on: no option turns it off. A private address and a lookup without a key never carry the flag, so they never raise.
+`myIp()` raises the same way, and so does each lookup of a cached answer of that kind. In a batch, the entry for such an address is that error as its value (`entry.error()`, or `orElseThrow()`), as a failing address's is, and the batch still returns; an address the API answers with a 429 carries its own `QUOTA_EXCEEDED` there too. A `catch (VPNDetectionException e)` still catches it, with the same kind, status and `result()`; any other `QUOTA_EXCEEDED`, a spent quota's 429, is a plain `VPNDetectionException` whose `result()` is empty. Catching the error is the one way to carry on: no option turns it off. A private address never carries the flag, so it never raises.
 
 ### Timeouts
 
 Each attempt at an API call may take 30 seconds, response body included, before it fails as a retryable `NETWORK` error. Change it for the client, or for a single call:
 
 ```java
-VPNDetection client = VPNDetection.builder().requestTimeout(Duration.ofSeconds(5)).build();
+VPNDetection client = VPNDetection.builder()
+        .apiKey(System.getenv("VPNDETECTION_API_KEY"))
+        .requestTimeout(Duration.ofSeconds(5))
+        .build();
 
 Result result = client.lookup("45.83.91.1", new LookupOptions().requestTimeout(Duration.ofSeconds(2)));
 ```
@@ -262,7 +270,9 @@ client.database().download(dataset, DatabaseFormat.MMDB, Path.of(dataset + ".mmd
 A program running on the person's own machine can let them sign in with a browser and pick one of their API keys, instead of asking them to paste it:
 
 ```java
-VPNDetection client = VPNDetection.create();
+VPNDetection client = VPNDetection.builder()
+        .apiKey(System.getenv("VPNDETECTION_API_KEY"))
+        .build();
 
 DeviceAuthorization device = client.oauth().deviceAuthorization("your-client-id",
         new DeviceAuthorizationOptions().scope("account.read apikeys.read apikeys.reveal"));
@@ -282,7 +292,9 @@ A denied sign-in throws `OauthAccessDeniedException` and a code that ran out `Oa
 An app that can take a browser redirect signs the person in there instead, with a PKCE pair made for that one sign-in:
 
 ```java
-VPNDetection client = VPNDetection.create();
+VPNDetection client = VPNDetection.builder()
+        .apiKey(System.getenv("VPNDETECTION_API_KEY"))
+        .build();
 String redirectUri = "http://127.0.0.1:8765/callback";
 Pkce pkce = client.oauth().createPkce();
 
@@ -299,7 +311,9 @@ Check that `state` came back as you sent it before you exchange `code`, which wo
 An app with no client ID, and no client metadata document to use as one, registers itself, then signs in with the `client_id` it gets back as the client ID for `authorizationUrl` and `exchangeAuthorizationCode`:
 
 ```java
-VPNDetection client = VPNDetection.create();
+VPNDetection client = VPNDetection.builder()
+        .apiKey(System.getenv("VPNDETECTION_API_KEY"))
+        .build();
 ClientRegistration registration = client.oauth().register(List.of("http://127.0.0.1:8765/callback"),
         new RegisterOptions().clientName("Your App"));
 ```
@@ -308,15 +322,15 @@ Each redirect URI must be https on a public host name, or http on a loopback add
 
 ### Absent is not false
 
-The free plan leaves out `isHosting()`, `isCdn()` and the four proxy flags (from 7.0.0, `isBot()`, `bot()`, the seven network and service flags from `isCarrier()` to `isBittorrent()`, `company()`, `abuse()` and the location's finer fields too), and of the detail behind each flag it answers only Tor's and relay's; from 7.0.0, an answer to a key carries `capReached()`, false while the answer has every field and true once your organization's allowance is used and the answer has the basics, which raises instead of returning ("A capped answer raises"). Every member but `ip` is an `Optional`, where empty means "not in your plan" rather than "checked, and no". The one inside `asn()` is its type: `asn().get().getType()` is null on an answer without it (from 7.0.0).
+A free key leaves out `isHosting()`, `isCdn()` and the four proxy flags (from 7.0.0, `isBot()`, `bot()`, the seven network and service flags from `isCarrier()` to `isBittorrent()`, `company()`, `abuse()` and the location's finer fields too), and of the detail behind each flag it answers only Tor's and relay's. From 7.0.0, `capReached()` is false on every answer the API serves; one that is true (none is today) raises instead of returning ("A capped answer raises"). Every member but `ip` is an `Optional`, where empty means "not in your plan" rather than "checked, and no". The one inside `asn()` is its type: `asn().get().getType()` is null on an answer without it (from 7.0.0).
 
-From 7.0.0, `isVpn()` is an `Optional<Boolean>` too: it is empty in a capped answer, which a catch reads as `e.result()`, where empty means "not in this answer", never "not a VPN" (`result.raw().getIsVpn()` is null). A `blockCondition` on `is_vpn` is reported as a plan gap against an answer that leaves it out, as for any member.
+From 7.0.0, `isVpn()` is an `Optional<Boolean>` too: empty means "not in this answer", never "not a VPN" (`result.raw().getIsVpn()` is null). A `blockCondition` on `is_vpn` is reported as a plan gap against an answer that leaves it out, as for any member.
 
 ```java
 result.isHosting().orElse(false);   // when you only want the flag
-result.isHosting().isEmpty();       // on the free plan: not in your plan
+result.isHosting().isEmpty();       // on a free key: not in your plan
 result.isVpn().orElse(false);        // when you only want the flag (an Optional from 7.0.0)
-result.capReached().orElse(false);   // true only on the answer a catch reads, since a capped answer raises (from 7.0.0)
+result.capReached().orElse(false);   // false on every answer a call returns, since one that is true raises (from 7.0.0)
 result.isBot().orElse(false);        // an automated client uses the address, on a paid plan (from 7.0.0)
 result.bot().map(BotDetail::getVerified).orElse(false); // its operator vouches for it, on a paid plan (from 7.0.0)
 ```

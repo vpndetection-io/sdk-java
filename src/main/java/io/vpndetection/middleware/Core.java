@@ -33,8 +33,8 @@ public final class Core<R> {
 
     private static final System.Logger LOG = System.getLogger("io.vpndetection");
 
-    // A capped lookup repeats on every request until the allowance is raised, so it is logged once a
-    // minute per Core, never once per request.
+    // A capped lookup repeats on every request until the quota resets or the plan changes, so it is
+    // logged once a minute per Core, never once per request.
     private static final long CAPPED_LOG_INTERVAL_NANOS = TimeUnit.MINUTES.toNanos(1);
 
     private final Options<R> options;
@@ -184,8 +184,8 @@ public final class Core<R> {
         }
         if (agent != null && !result.isBogon() && result.userAgent().isEmpty()) {
             report("allowBots sent the request's User-Agent, and the answer carries no user_agent "
-                    + "verdict, so no crawler can be let through: it needs every field, a paid plan "
-                    + "or a free key's full answers for the day.");
+                    + "verdict, so no crawler can be let through: it needs every field, which a paid "
+                    + "plan answers.");
         }
         // A crawler the answer verifies is never refused, whatever the condition says. Past the
         // address's bound no agent was sent, so only the address's own operator can vouch for it.
@@ -208,8 +208,8 @@ public final class Core<R> {
         }
         LOG.log(System.Logger.Level.ERROR, "vpndetection: lookups are failing with quota_exceeded ("
                 + error.getMessage() + "), so requests pass without a verdict, or are refused with "
-                + "failClosed. Raise the organization's allowance to get every field again. Logged "
-                + "at most once a minute.");
+                + "failClosed. Lookups answer again once the organization's quota resets or its plan "
+                + "changes. Logged at most once a minute.");
     }
 
     private void reportMissing(Result result, boolean noAgentSent) {

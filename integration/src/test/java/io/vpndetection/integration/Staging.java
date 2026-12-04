@@ -56,9 +56,8 @@ final class Staging {
      * The wire name of every tier-gated field, mapped to the accessor the client puts it on. That
      * pairing is what lets one assertion talk about the wire and the binding at once.
      *
-     * <p>{@code ip} and {@code is_vpn} are absent on purpose: {@code ip} is on every answer, and
-     * {@code is_vpn} on every answer but a capped one's basics, where {@code isVpn()} is empty, so
-     * neither is the subject of an absent-versus-false question.
+     * <p>{@code ip} and {@code is_vpn} are absent on purpose: both are on every answer, so neither
+     * is the subject of an absent-versus-false question.
      */
     static final Map<String, Function<Result, Optional<?>>> ACCESSORS = accessors();
 
@@ -93,8 +92,8 @@ final class Staging {
             Result result = answered(probe.client());
             boolean carried = probe.recorder().carriedKey();
             // Checked HERE rather than in one test, so no comparison anywhere can be made against a
-            // tier that silently ran unauthenticated: an unsent key answers the keyless shape, which
-            // satisfies every containment check vacuously.
+            // tier that silently ran unauthenticated: an unsent key answers the shape of the rung
+            // below, which satisfies every containment check vacuously.
             if (rung.secret() != null && !carried) {
                 fail(tier + ": the key never reached the wire");
             }
@@ -103,15 +102,19 @@ final class Staging {
     }
 
     /**
-     * The answer to one lookup, a capped one's included: a key past its organization's full answers
-     * raises {@code quota_exceeded} with status 200 and the basics as the error's result, which is
-     * the answer this suite reads. Any other failure is the test's.
+     * The answer to one lookup, a capped one's included: an answer whose {@code cap_reached} is true
+     * (none is today) raises {@code quota_exceeded} with status 200 and the answer as the error's
+     * result, which is the answer this suite reads. A key past its organization's quota is a 429
+     * with no answer, so it fails the fixture with the reason. Any other failure is the test's.
      */
     static Result answered(VPNDetection client) {
         try {
             return client.lookup(PROBE);
         } catch (VPNDetectionException e) {
-            if (e.kind() != ErrorKind.QUOTA_EXCEEDED || e.result().isEmpty()) {
+            if (e.kind() == ErrorKind.QUOTA_EXCEEDED && e.result().isEmpty()) {
+                throw new AssertionError("the organization's quota is spent, so this key answers nothing: " + e, e);
+            }
+            if (e.kind() != ErrorKind.QUOTA_EXCEEDED) {
                 throw e;
             }
             return e.result().get();
@@ -138,15 +141,15 @@ final class Staging {
         String tier = answer.rung().tier();
 
         assertInstanceOf(String.class, raw.get("ip"), tier + ": ip is on every plan");
-        // On every answer but a capped one's, past its organization's allowance, which says so with
-        // cap_reached true; there isVpn() is empty, never a verdict.
+        // On every answer; an answer that leaves it out (none does today) says so with cap_reached
+        // true, and there isVpn() is empty, never a verdict.
         if (raw.containsKey("is_vpn")) {
             assertInstanceOf(Boolean.class, raw.get("is_vpn"), tier + ": is_vpn is a boolean");
             assertEquals(Optional.of(raw.get("is_vpn")), result.isVpn(),
                     tier + ": is_vpn was decoded into something else");
         } else {
             assertEquals(Boolean.TRUE, raw.get("cap_reached"),
-                    tier + ": is_vpn is absent from an answer that is not a capped one's basics");
+                    tier + ": is_vpn is absent from an answer whose cap_reached is not true");
             assertTrue(result.isVpn().isEmpty(), tier + ": an absent is_vpn must read empty, never false");
         }
 

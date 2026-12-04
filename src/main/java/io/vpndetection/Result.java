@@ -138,11 +138,9 @@ public final class Result {
     }
 
     /**
-     * Whether the address is VPN infrastructure. Every answer to a lookup that returns carries it:
-     * it is absent only from a capped answer, which a lookup raises as a {@link
-     * CappedAnswerException} whose {@link VPNDetectionException#result()} a catch reads as the
-     * basics, where an empty {@code Optional} means "not in this answer", never "not a VPN". Call
-     * {@code orElse(false)} for the common case where you only care whether the address is flagged.
+     * Whether the address is VPN infrastructure. Every answer to a lookup that returns carries it,
+     * and an empty {@code Optional} means "not in this answer", never "not a VPN". Call {@code
+     * orElse(false)} for the common case where you only care whether the address is flagged.
      */
     public Optional<Boolean> isVpn() {
         return Optional.ofNullable(raw.getIsVpn());
@@ -203,7 +201,7 @@ public final class Result {
 
     /**
      * Whether the address is announced from many places at once, as a public DNS resolver's or a
-     * CDN's edge is. On every answer, with or without a key.
+     * CDN's edge is. On every answer.
      */
     public Optional<Boolean> isAnycast() {
         return Optional.ofNullable(raw.getIsAnycast());
@@ -331,7 +329,7 @@ public final class Result {
     }
 
     /**
-     * Where the address is, on every answer, with or without a key: the country and its currency on
+     * Where the address is, on every answer: the country and its currency on
      * every plan, and the region, city and coordinates on a paid one, null on a plan without them.
      * A field your plan includes is an empty string or zero where it is not known.
      */
@@ -340,10 +338,10 @@ public final class Result {
     }
 
     /**
-     * The AS announcing the address, on every answer, with or without a key, its country and RPKI
-     * status included: 0 where none does. Its {@code getType()} is the kind of network the AS runs,
-     * on a paid plan: null on an answer without it (a keyless one, or a capped one's basics), which
-     * is how an answer without it differs from one naming a type.
+     * The AS announcing the address, on every answer, its country and RPKI status included: 0 where
+     * none does. Its {@code getType()} is the kind of network the AS runs, on a paid plan: null on
+     * an answer without it (a free key's), which is how an answer without it differs from one naming
+     * a type.
      */
     public Optional<Asn> asn() {
         return Optional.ofNullable(raw.getAsn());
@@ -356,7 +354,7 @@ public final class Result {
 
     /**
      * The name the address's reverse DNS (PTR) record points to, empty when it has none. On every
-     * answer, with or without a key.
+     * answer.
      */
     public Optional<String> hostname() {
         return Optional.ofNullable(raw.getHostname());
@@ -370,20 +368,19 @@ public final class Result {
     /**
      * The verdict on the user agent the lookup sent: the agent it names, its kind, and whether this
      * address bears it out ({@code verified}, {@code spoofed}, {@code unverifiable} or {@code
-     * not_bot}). With every field, on a paid plan or a free key's full answers for the day. Empty when none was sent, when the
-     * plan leaves it out, and on a bogon, which is answered locally.
+     * not_bot}). With every field, on a paid plan. Empty when none was sent, when the plan leaves
+     * it out, and on a bogon, which is answered locally.
      */
     public Optional<UserAgentVerdict> userAgent() {
         return Optional.ofNullable(raw.getUserAgent());
     }
 
     /**
-     * On every answer to a key: {@code false} while the answer has every field, {@code true} once the
-     * organization's allowance is used (a free key's full lookups for the UTC day, a paid key's quota
-     * or overage cap) and the answer has the basics. A lookup raises {@link ErrorKind#QUOTA_EXCEEDED}
-     * for such an answer and carries it as {@link VPNDetectionException#result()}, so a
-     * {@code Result} a call returns reads {@code false} or empty here. Empty on a bogon and on an
-     * answer without a key.
+     * {@code false} on every answer the API serves: a key past its organization's quota, or a paid
+     * key's overage cap, is refused with a 429 rather than answered. A lookup raises {@link
+     * ErrorKind#QUOTA_EXCEEDED} for an answer where it is {@code true} (none is today) and carries
+     * it as {@link VPNDetectionException#result()}, so a {@code Result} a call returns reads {@code
+     * false} or empty here. Empty on a bogon.
      */
     public Optional<Boolean> capReached() {
         return Optional.ofNullable(raw.getCapReached());
