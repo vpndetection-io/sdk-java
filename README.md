@@ -53,7 +53,7 @@ Build the client once and keep it. It owns a connection pool, a cache and a thre
 
 ### On the Data plan
 
-The Data plan answers every field: `is_hosting`, `is_cdn` and the four proxy flags as well, the AS's type, and the provider (its ID and its name), confidence and last-seen detail behind each flag; and, read from 7.0.0, `is_bot`, `bot` (whose bot uses the address, what it does and whether its operator vouches for it), `is_carrier`, `is_satellite`, `is_ssh`, `is_smtp`, `is_web`, `is_dns_resolver` and `is_bittorrent` with the detail behind each, the location's region, city, postal code and coordinates, and the address's `company` and `abuse` contact. Plans differ by quota alone.
+The Data plan answers every field: `is_hosting`, `is_cdn` and the four proxy flags as well (from 7.1.0, `is_ispproxy` and its `ispproxy` detail too: a proxy server in a datacenter, on address space an internet service provider registers or announces), the AS's type, and the provider (its ID and its name), confidence and last-seen detail behind each flag; and, read from 7.0.0, `is_bot`, `bot` (whose bot uses the address, what it does and whether its operator vouches for it), `is_carrier`, `is_satellite`, `is_ssh`, `is_smtp`, `is_web`, `is_dns_resolver` and `is_bittorrent` with the detail behind each, the location's region, city, postal code and coordinates, and the address's `company` and `abuse` contact. Plans differ by quota alone.
 
 ```java
 Result result = client.lookup("45.83.91.1");
@@ -322,7 +322,7 @@ Each redirect URI must be https on a public host name, or http on a loopback add
 
 ### Absent is not false
 
-A free key leaves out `isHosting()`, `isCdn()` and the four proxy flags (from 7.0.0, `isBot()`, `bot()`, the seven network and service flags from `isCarrier()` to `isBittorrent()`, `company()`, `abuse()` and the location's finer fields too), and of the detail behind each flag it answers only Tor's and relay's. From 7.0.0, `capReached()` is false on every answer the API serves; one that is true (none is today) raises instead of returning ("A capped answer raises"). Every member but `ip` is an `Optional`, where empty means "not in your plan" rather than "checked, and no". The one inside `asn()` is its type: `asn().get().getType()` is null on an answer without it (from 7.0.0).
+A free key leaves out `isHosting()`, `isCdn()` and the four proxy flags (from 7.0.0, `isBot()`, `bot()`, the seven network and service flags from `isCarrier()` to `isBittorrent()`, `company()`, `abuse()` and the location's finer fields too; from 7.1.0, `isIspproxy()` and `ispproxy()`), and of the detail behind each flag it answers only Tor's and relay's. From 7.0.0, `capReached()` is false on every answer the API serves; one that is true (none is today) raises instead of returning ("A capped answer raises"). Every member but `ip` is an `Optional`, where empty means "not in your plan" rather than "checked, and no". The one inside `asn()` is its type: `asn().get().getType()` is null on an answer without it (from 7.0.0).
 
 From 7.0.0, `isVpn()` is an `Optional<Boolean>` too: empty means "not in this answer", never "not a VPN" (`result.raw().getIsVpn()` is null). A `blockCondition` on `is_vpn` is reported as a plan gap against an answer that leaves it out, as for any member.
 
