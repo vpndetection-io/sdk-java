@@ -83,6 +83,9 @@ class MiddlewareConformanceTest {
             {"free-anycast-hostname", "{\"hostname\":[\"dns.google\",\"one.one.one.one\"]}"},
             {"paid-verified-bot", "{\"is_bot\":true}"},
             {"paid-verified-bot", "{\"bot\":{\"verified\":true}}"},
+            {"max-full-shape", "{\"is_ispproxy\":true}"},
+            {"max-full-shape", "{\"ispproxy\":{\"confidence\":[\"medium\",\"high\"]}}"},
+            {"max-full-shape", "{\"ispproxy\":{\"provider\":\"brightdata\",\"last_seen\":\"2026-09-02\"}}"},
         };
         JsonNode lookups = MAPPER.readTree(Path.of("testdata", "testdata.json").toFile()).get("lookup");
         for (String[] row : rows) {

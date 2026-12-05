@@ -38,6 +38,7 @@ final class Served {
         put(out, "is_resproxy", result.isResproxy());
         put(out, "is_dcproxy", result.isDcproxy());
         put(out, "is_mobproxy", result.isMobproxy());
+        put(out, "is_ispproxy", result.isIspproxy());
         put(out, "is_pubproxy", result.isPubproxy());
         put(out, "is_anycast", result.isAnycast());
         put(out, "is_carrier", result.isCarrier());
@@ -56,6 +57,7 @@ final class Served {
         putDetail(out, "resproxy", result.resproxy());
         putDetail(out, "dcproxy", result.dcproxy());
         putDetail(out, "mobproxy", result.mobproxy());
+        putDetail(out, "ispproxy", result.ispproxy());
         putDetail(out, "pubproxy", result.pubproxy());
         putDetail(out, "carrier", result.carrier());
         putDetail(out, "satellite", result.satellite());

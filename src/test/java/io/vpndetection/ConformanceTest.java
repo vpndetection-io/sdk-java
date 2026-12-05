@@ -20,6 +20,7 @@ import io.vpndetection.model.ClassDetail;
 import io.vpndetection.model.DnsResolverDetail;
 import io.vpndetection.model.EntitlementPlan;
 import io.vpndetection.model.Location;
+import io.vpndetection.model.IspproxyDetail;
 import io.vpndetection.model.ProxyDetail;
 import io.vpndetection.model.PubproxyDetail;
 import io.vpndetection.model.SatelliteDetail;
@@ -562,6 +563,56 @@ class ConformanceTest {
         }
     }
 
+    // Each member of the corpus's ISP proxy through its typed getter, and a free key's answer without either.
+    @Test
+    void aServedIspproxyIsReadMemberByMember() throws IOException {
+        JsonNode c = lookupCase("max-full-shape");
+        JsonNode want = c.get("expect").get("ispproxy");
+        String ip = c.get("body").get("ip").asText();
+        StubHttpClient http = StubHttpClient.of(Map.of(ip, StubHttpClient.Route.ok(
+                MAPPER.writeValueAsString(c.get("body")))));
+
+        try (VPNDetection client = clientOn(http).build()) {
+            Result result = client.lookup(ip);
+            assertEquals(Optional.of(true), result.isIspproxy());
+            IspproxyDetail detail = result.ispproxy().orElseThrow();
+            assertEquals(want.get("provider").asText(), detail.getProvider());
+            assertEquals(want.get("provider_name").asText(), detail.getProviderName());
+            assertEquals(LocalDate.parse(want.get("first_seen").asText()), detail.getFirstSeen());
+            assertEquals(LocalDate.parse(want.get("last_seen").asText()), detail.getLastSeen());
+            assertEquals(IspproxyDetail.ConfidenceEnum.MEDIUM, detail.getConfidence());
+            assertEquals(want.get("confidence").asText(), detail.getConfidence().getValue());
+        }
+
+        for (String absent : List.of("required-only-not-vpn", "starter-vpn-hit", "free-location-asn")) {
+            JsonNode body = lookupCase(absent).get("body");
+            String address = body.get("ip").asText();
+            http = StubHttpClient.of(Map.of(address, StubHttpClient.Route.ok(MAPPER.writeValueAsString(body))));
+            try (VPNDetection client = clientOn(http).build()) {
+                Result result = client.lookup(address);
+                assertEquals(Optional.empty(), result.isIspproxy(), absent + ": is_ispproxy is absent, never false");
+                assertEquals(Optional.empty(), result.ispproxy(), absent + ": ispproxy is absent, never empty");
+            }
+        }
+    }
+
+    // A confidence the SDK was not built with is handed back as served, and the answer reads.
+    @Test
+    void anIspproxyConfidenceThatIsNotOneOfTheThreeIsHandedBack() {
+        StubHttpClient http = StubHttpClient.of(Map.of("9.9.9.9", StubHttpClient.Route.ok(
+                "{\"ip\": \"9.9.9.9\", \"is_vpn\": true, \"is_ispproxy\": true, \"ispproxy\": {"
+                + "\"provider\": \"\", \"provider_name\": \"\", \"first_seen\": \"2026-12-03\","
+                + " \"last_seen\": \"2026-12-04\", \"confidence\": \"certain\"}}")));
+
+        try (VPNDetection client = clientOn(http).build()) {
+            IspproxyDetail detail = client.lookup("9.9.9.9").ispproxy().orElseThrow();
+
+            assertEquals("certain", detail.getConfidence().getValue());
+            assertFalse(detail.getConfidence().isKnown());
+            assertEquals("", detail.getProvider(), "an unattributed address keeps its empty provider");
+        }
+    }
+
     // Without a user agent a lookup carries no query, and a batch body nothing beside its addresses.
     @Test
     void noUserAgentGoesOutWithALookupOrABatch() {
@@ -828,6 +879,8 @@ class ConformanceTest {
                 return r.isDcproxy();
             case "is_mobproxy":
                 return r.isMobproxy();
+            case "is_ispproxy":
+                return r.isIspproxy();
             case "is_pubproxy":
                 return r.isPubproxy();
             case "cap_reached":
@@ -850,6 +903,8 @@ class ConformanceTest {
                 return r.dcproxy();
             case "mobproxy":
                 return r.mobproxy();
+            case "ispproxy":
+                return r.ispproxy();
             case "pubproxy":
                 return r.pubproxy();
             case "is_anycast":
@@ -918,6 +973,8 @@ class ConformanceTest {
             case "dcproxy":
             case "mobproxy":
                 return ProxyDetail.class;
+            case "ispproxy":
+                return IspproxyDetail.class;
             case "pubproxy":
                 return PubproxyDetail.class;
             case "bot":

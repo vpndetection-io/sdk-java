@@ -8,6 +8,7 @@ import io.vpndetection.model.CarrierDetail;
 import io.vpndetection.model.ClassDetail;
 import io.vpndetection.model.Company;
 import io.vpndetection.model.DnsResolverDetail;
+import io.vpndetection.model.IspproxyDetail;
 import io.vpndetection.model.Location;
 import io.vpndetection.model.LookupResponse;
 import io.vpndetection.model.ProxyDetail;
@@ -70,6 +71,7 @@ public final class Result {
                 .isResproxy(false)
                 .isDcproxy(false)
                 .isMobproxy(false)
+                .isIspproxy(false)
                 .isPubproxy(false)
                 .isAnycast(false)
                 .isCarrier(false)
@@ -88,6 +90,7 @@ public final class Result {
                 .resproxy(new ProxyDetail())
                 .dcproxy(new ProxyDetail())
                 .mobproxy(new ProxyDetail())
+                .ispproxy(new IspproxyDetail())
                 .pubproxy(new PubproxyDetail())
                 .carrier(new CarrierDetail())
                 .satellite(new SatelliteDetail())
@@ -192,6 +195,15 @@ public final class Result {
     }
 
     /**
+     * Whether the address is one an ISP proxy service sells or runs on: a proxy server in a
+     * datacenter, on address space an internet service provider registers or announces. On a paid
+     * plan.
+     */
+    public Optional<Boolean> isIspproxy() {
+        return Optional.ofNullable(raw.getIsIspproxy());
+    }
+
+    /**
      * Whether a public proxy, one anyone can connect through, listens on the address or sends its
      * traffic out from it. On a paid plan.
      */
@@ -280,6 +292,15 @@ public final class Result {
 
     public Optional<ProxyDetail> mobproxy() {
         return Optional.ofNullable(raw.getMobproxy());
+    }
+
+    /**
+     * Detail for {@link #isIspproxy()}: the proxy network, when the address was first and last
+     * listed, and how strongly it is known to be an ISP proxy. Empty when it is false. On a paid
+     * plan.
+     */
+    public Optional<IspproxyDetail> ispproxy() {
+        return Optional.ofNullable(raw.getIspproxy());
     }
 
     /**

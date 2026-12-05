@@ -44,6 +44,8 @@ final class UnreadableAnswerTest {
                 + " \"hosting\": {\"provider\": \"Google\", \"confidence\": \"high\", \"last_seen\": \"2026-10-17\"},"
                 + " \"is_dcproxy\": true, \"dcproxy\": {\"provider\": \"p\", \"first_seen\": \"2026-06-14\","
                 + " \"last_seen\": \"2026-10-17\", \"hits\": 3, \"hits_days_pct\": 4, \"providers_num\": 1},"
+                + " \"is_ispproxy\": true, \"ispproxy\": {\"provider\": \"p\", \"provider_name\": \"P\","
+                + " \"first_seen\": \"2026-12-03\", \"last_seen\": \"2026-12-04\", \"confidence\": \"high\"},"
                 + " \"asn\": {\"asn\": 15169, \"name\": \"Google LLC\", \"domain\": \"google.com\","
                 + " \"type\": \"hosting\", \"prefix\": \"8.8.8.0/24\", \"country\": \"US\", \"rpki_status\": \"valid\"}}");
         WHOLE.put("myip", "{\"ip\": \"203.0.114.7\", \"is_vpn\": true}");
@@ -156,6 +158,9 @@ final class UnreadableAnswerTest {
                 List.of("8.8.8.8", "/hosting", "provider", "3"),
                 List.of("8.8.8.8", "/dcproxy", "hits", "\"3\""),
                 List.of("8.8.8.8", "/dcproxy", "hits_days_pct", "4.5"),
+                List.of("8.8.8.8", "/ispproxy", "provider", "3"),
+                List.of("8.8.8.8", "/ispproxy", "confidence", "3"),
+                List.of("8.8.8.8", "", "is_ispproxy", "\"true\""),
                 List.of("myip", "", "is_vpn", "\"true\""),
                 List.of("api/v1/entitlement", "/usage", "requests", "\"12\""),
                 List.of("api/v1/database/list", "/databases/0/versions/0", "version", "\"3\""),
@@ -311,6 +316,8 @@ final class UnreadableAnswerTest {
             cases.add(List.of("api/v1/database/metadata", "", "updated", value));
             cases.add(List.of("8.8.8.8", "/hosting", "last_seen", value));
             cases.add(List.of("8.8.8.8", "/dcproxy", "first_seen", value));
+            cases.add(List.of("8.8.8.8", "/ispproxy", "first_seen", value));
+            cases.add(List.of("8.8.8.8", "/ispproxy", "last_seen", value));
         }
         for (List<Object> each : cases) {
             String path = (String) each.get(0);
@@ -344,6 +351,8 @@ final class UnreadableAnswerTest {
                 "8.8.8.8", StubHttpClient.Route.ok(WHOLE.get("8.8.8.8"))))).build()) {
             assertEquals(LocalDate.of(2026, 10, 1), client.database().metadata("vpn_ip_extended_v1").getUpdated());
             assertEquals(LocalDate.of(2026, 6, 14), client.lookup("8.8.8.8").raw().getDcproxy().getFirstSeen());
+            assertEquals(LocalDate.of(2026, 12, 3), client.lookup("8.8.8.8").raw().getIspproxy().getFirstSeen());
+            assertEquals(LocalDate.of(2026, 12, 4), client.lookup("8.8.8.8").raw().getIspproxy().getLastSeen());
         }
     }
 
@@ -488,7 +497,7 @@ final class UnreadableAnswerTest {
                 io.vpndetection.model.CarrierDetail.class, io.vpndetection.model.SatelliteDetail.class,
                 io.vpndetection.model.SshDetail.class, io.vpndetection.model.SmtpDetail.class,
                 io.vpndetection.model.DnsResolverDetail.class, io.vpndetection.model.BitTorrentDetail.class,
-                io.vpndetection.model.BotDetail.class);
+                io.vpndetection.model.BotDetail.class, io.vpndetection.model.IspproxyDetail.class);
         Set<Class<?>> reached = new LinkedHashSet<>();
         List<Class<?>> pending = new ArrayList<>(envelopes);
         pending.add(io.vpndetection.model.DatabaseMetadata.class);
