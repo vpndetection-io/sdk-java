@@ -2,6 +2,13 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 6.2.2 are described by their release commits.
 
+## 7.1.0 - 2026-12-05
+
+### Features
+
+- ISP Proxy IP: is_ispproxy and ispproxy on every answer ([`bd5837d`](https://github.com/vpndetection-io/sdk-java/commit/bd5837dcafed3d038f2b8cc1c24289e46f9b272d))
+- Middleware: log a spent quota (429 quota_exceeded) once a minute ([`7ae274f`](https://github.com/vpndetection-io/sdk-java/commit/7ae274fa546211825978001ce941262ed3055660))
+
 ## 7.0.0 - 2026-12-01
 
 ### Breaking changes

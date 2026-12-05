@@ -13,12 +13,12 @@ It tells you whether an IP address is a VPN, residential proxy, Tor node, relay 
 <dependency>
     <groupId>io.vpndetection</groupId>
     <artifactId>vpndetection</artifactId>
-    <version>7.0.0</version>
+    <version>7.1.0</version>
 </dependency>
 ```
 
 ```groovy
-implementation 'io.vpndetection:vpndetection:7.0.0'
+implementation 'io.vpndetection:vpndetection:7.1.0'
 ```
 
 Requires Java 17 or newer. HTTP is the JDK's own `java.net.http.HttpClient`, so there is no third-party HTTP stack to reconcile with yours.
