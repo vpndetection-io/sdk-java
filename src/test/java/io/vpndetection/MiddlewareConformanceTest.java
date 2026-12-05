@@ -165,6 +165,39 @@ class MiddlewareConformanceTest {
         }
     }
 
+    // A key past its quota is a 429 with no answer: the same failed lookup as a capped one, with the
+    // status the API sent.
+    @Test
+    void aSpentQuotaFailsOpenWithNothingAttachedAndFailClosedRefusesIt() throws IOException {
+        JsonNode spent = middleware.get("quotaSpent");
+        int status = spent.get("status").asInt();
+        Map<String, String> headers = new LinkedHashMap<>();
+        spent.get("headers").fields().forEachRemaining(e -> headers.put(e.getKey(), e.getValue().asText()));
+        String ip = "66.249.66.1";
+        JsonNode expect = spent.get("expect");
+        List<Map<String, Object>> condition = toConditions(spent.get("condition"));
+
+        for (boolean failClosed : new boolean[] {false, true}) {
+            StubHttpClient http = StubHttpClient.of(Map.of(ip, new StubHttpClient.Route(
+                    status, MAPPER.writeValueAsString(spent.get("body")), headers)));
+            try (VPNDetection client = VPNDetection.builder().httpClient(http).apiKey("k").build()) {
+                Core<String> core = new Core<>(new Options<String>().client(client).blockCondition(condition)
+                        .failClosed(failClosed).onMissingField(Options.OnMissingField.THROW), request -> request);
+
+                Lookup looked = core.evaluate(ip);
+
+                String why = "failClosed " + failClosed;
+                assertEquals(expect.get(failClosed ? "failClosed" : "failOpen").get("passes").asBoolean(),
+                        !looked.isBlocked(), why);
+                assertTrue(looked.result().isEmpty(), why + ": nothing is attached");
+                assertEquals(ErrorKind.QUOTA_EXCEEDED, looked.error().orElseThrow().kind(), why);
+                assertEquals(status, looked.error().orElseThrow().statusCode().orElseThrow(), why);
+                assertTrue(looked.error().orElseThrow().result().isEmpty(), why);
+                assertEquals(1, http.calls.size(), why + ": a spent quota is never retried");
+            }
+        }
+    }
+
     @Test
     void corpusRefusesAConditionThatConstrainsNothing() {
         for (JsonNode c : middleware.get("invalidConditions")) {

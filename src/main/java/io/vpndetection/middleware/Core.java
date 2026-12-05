@@ -33,8 +33,8 @@ public final class Core<R> {
 
     private static final System.Logger LOG = System.getLogger("io.vpndetection");
 
-    // A capped lookup repeats on every request until the quota resets or the plan changes, so it is
-    // logged once a minute per Core, never once per request.
+    // A capped lookup and a spent quota repeat on every request until the quota resets or the plan
+    // changes, so both are logged once a minute per Core, sharing the minute, never once per request.
     private static final long CAPPED_LOG_INTERVAL_NANOS = TimeUnit.MINUTES.toNanos(1);
 
     private final Options<R> options;
@@ -135,11 +135,12 @@ public final class Core<R> {
      * Classify one request. Answers null when {@code skip} claimed it.
      *
      * <p>A failed LOOKUP is not thrown: it lands on {@link Lookup#error()} and the request is let
-     * through, or refused with {@code failClosed}. A capped lookup is a failed one: the client
-     * raised {@link ErrorKind#QUOTA_EXCEEDED}, so no answer is attached ({@link Lookup#result()} is
-     * empty), no condition is evaluated, and the failure is logged at ERROR level naming {@code
-     * quota_exceeded}, at most once a minute per {@code Core}. What CAN throw is a misconfiguration -
-     * a condition naming a member the plan does not serve, with {@code onMissingField} set to THROW.
+     * through, or refused with {@code failClosed}. A capped lookup, or a key past its quota (a 429
+     * with no answer), is a failed one: the client raised {@link ErrorKind#QUOTA_EXCEEDED}, so no
+     * answer is attached ({@link Lookup#result()} is empty), no condition is evaluated, and the
+     * failure is logged at ERROR level naming {@code quota_exceeded}, at most once a minute per
+     * {@code Core}. What CAN throw is a misconfiguration - a condition naming a member the plan does
+     * not serve, with {@code onMissingField} set to THROW.
      */
     public Lookup evaluate(R request) {
         if (options.skip != null && options.skip.test(request)) {
@@ -171,10 +172,13 @@ public final class Core<R> {
         try {
             result = client.lookup(ip, perCall);
         } catch (VPNDetectionException e) {
-            if (e.kind() == ErrorKind.QUOTA_EXCEEDED && e.result().isPresent()) {
+            if (e.kind() == ErrorKind.QUOTA_EXCEEDED) {
                 logCapped(e);
-                // Nothing is attached: the failure stays, without the answer it carried.
-                e = new VPNDetectionException(e.kind(), e.getMessage(), e.statusCode().orElse(null), null, null);
+                if (e.result().isPresent()) {
+                    // Nothing is attached: the failure stays, without the answer it carried.
+                    e = new VPNDetectionException(e.kind(), e.getMessage(), e.statusCode().orElse(null),
+                            null, null);
+                }
             }
             return new Lookup(options.failClosed, ip, null, e);
         }
