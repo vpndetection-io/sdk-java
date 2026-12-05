@@ -218,6 +218,8 @@ final class Staging {
         map.put("resproxy", new Detail(PROXY_KEYS, List.of()));
         map.put("dcproxy", new Detail(PROXY_KEYS, List.of()));
         map.put("mobproxy", new Detail(PROXY_KEYS, List.of()));
+        map.put("ispproxy", new Detail(
+                List.of("provider", "provider_name", "first_seen", "last_seen", "confidence"), List.of()));
         map.put("carrier", new Detail(List.of("name", "mcc", "mnc", "country", "confidence"), List.of()));
         map.put("satellite", new Detail(
                 List.of("provider", "provider_name", "orbit", "segment", "country", "asn", "confidence"), List.of()));
