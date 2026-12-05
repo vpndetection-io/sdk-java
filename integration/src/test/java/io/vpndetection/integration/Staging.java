@@ -298,6 +298,8 @@ final class Staging {
         map.put("dcproxy", Result::dcproxy);
         map.put("is_mobproxy", Result::isMobproxy);
         map.put("mobproxy", Result::mobproxy);
+        map.put("is_ispproxy", Result::isIspproxy);
+        map.put("ispproxy", Result::ispproxy);
         return Collections.unmodifiableMap(map);
     }
 }
