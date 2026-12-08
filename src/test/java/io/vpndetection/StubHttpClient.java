@@ -193,7 +193,9 @@ final class StubHttpClient extends HttpClient {
             inFlight.decrementAndGet();
         }
 
-        String path = uri.getPath();
+        // Raw, because the route table is decoded once below: getPath() has decoded it already, so a
+        // literal percent sign (a zoned address) failed the second decoding.
+        String path = uri.getRawPath();
         Route route = "POST".equals(request.method()) && "/batch".equals(path)
                 ? (batchRoute != null ? batchRoute : batch(request))
                 : responder.apply(URLDecoder.decode(

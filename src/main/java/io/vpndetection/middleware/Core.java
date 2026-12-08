@@ -147,7 +147,7 @@ public final class Core<R> {
             return null;
         }
         String resolved = selector.apply(request);
-        String ip = resolved == null ? "" : resolved.trim();
+        String ip = withoutZone(resolved == null ? "" : resolved.trim());
         if (ip.isEmpty()) {
             warn("could not resolve a client address from this request; pass an ipSelector that "
                     + "knows where yours comes from");
@@ -214,6 +214,14 @@ public final class Core<R> {
                 + error.getMessage() + "), so requests pass without a verdict, or are refused with "
                 + "failClosed. Lookups answer again once the organization's quota resets or its plan "
                 + "changes. Logged at most once a minute.");
+    }
+
+    // A link-local IPv6 peer reads off a socket with its zone, "fe80::1%eth0" (RFC 4007): it names an
+    // interface on this host, no part of the address, and the client sends what carries it as no
+    // address, so failClosed would have refused a private peer it promises to answer locally.
+    private static String withoutZone(String ip) {
+        int zone = ip.indexOf('%');
+        return zone > 0 && zone < ip.length() - 1 && ip.indexOf(':') >= 0 ? ip.substring(0, zone) : ip;
     }
 
     private void reportMissing(Result result, boolean noAgentSent) {
