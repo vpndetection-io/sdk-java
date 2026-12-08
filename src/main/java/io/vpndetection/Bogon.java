@@ -176,7 +176,11 @@ public final class Bogon {
             }
             int value = 0;
             for (int i = 0; i < group.length(); i++) {
-                int digit = Character.digit(group.charAt(i), 16);
+                // ASCII only: Character.digit also reads another script's digits and fullwidth letters.
+                char c = group.charAt(i);
+                int digit = c >= '0' && c <= '9' ? c - '0'
+                        : c >= 'a' && c <= 'f' ? c - 'a' + 10
+                        : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
                 if (digit < 0) {
                     return null;
                 }

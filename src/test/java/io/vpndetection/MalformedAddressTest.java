@@ -53,4 +53,38 @@ class MalformedAddressTest {
         assertFalse(Bogon.isBogon("2001:4860::2:3:4:5:6"));
         assertTrue(Bogon.isBogon("::ffff:10.0.0.1"));
     }
+
+    // Character.digit reads other scripts' digits and fullwidth letters, so these spelled a bogon
+    // that was answered locally, or an IPv4-mapped address that was sent as the IPv4 it carries.
+    @Test
+    void anotherScriptsDigitsAndFullwidthLettersAreNoHex() {
+        String fullwidthFe80 = "ｆｅ８０::１";
+        String arabicIndicLoopback = "::١";
+        // ::ffff:0808:0808, every digit fullwidth: the IPv4 address 8.8.8.8, which the stub answers.
+        String mapped = "::ffff:０８０８:０８０８";
+        StubHttpClient http = StubHttpClient.of(Map.of("8.8.8.8",
+                StubHttpClient.Route.ok("{\"ip\": \"8.8.8.8\", \"is_vpn\": false}")));
+        try (VPNDetection client = clientOn(http)) {
+            for (String target : List.of(fullwidthFe80, arabicIndicLoopback, mapped,
+                    "２００１:4860::1", "2001:4860::٣")) {
+                assertFalse(Bogon.isBogon(target), "'" + target + "' is no address, so no bogon");
+                assertRefused(client, target);
+            }
+        }
+        assertEquals(List.of(), http.calls.stream().filter(call -> call.endsWith("/8.8.8.8")).toList(),
+                "the mapped spelling was sent as 8.8.8.8");
+    }
+
+    // The same reader's IPv4 half takes ASCII digits alone.
+    @Test
+    void anotherScriptsDigitsAreNoIpv4Octet() {
+        StubHttpClient http = StubHttpClient.of(Map.of());
+        try (VPNDetection client = clientOn(http)) {
+            for (String target : List.of("１０.0.0.1", "10.0.0.١", "192.168.١.١",
+                    "::ffff:１０.0.0.1")) {
+                assertFalse(Bogon.isBogon(target), "'" + target + "' is no address, so no bogon");
+                assertRefused(client, target);
+            }
+        }
+    }
 }
