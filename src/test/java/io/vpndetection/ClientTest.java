@@ -285,6 +285,39 @@ class ClientTest {
     }
 
     /**
+     * A cache no answer can live in is refused where it is SET, not built.
+     *
+     * <p>Through 7.1.0 a TTL of zero, a negative one or one nanosecond built a client that cached
+     * nothing, and a size of zero the same, while a negative size threw Caffeine's own {@code
+     * IllegalArgumentException} out of {@code build()}. The boundary is asserted on both sides: a
+     * TTL of 999,999 ns is refused and one millisecond kept, a size of 0 refused and 1 kept.
+     */
+    @Test
+    void aCacheSizeOrTtlNoCacheCanKeepIsRefusedWhereItIsSet() {
+        StubHttpClient http = StubHttpClient.of(Map.of());
+
+        for (long refused : new long[] {0, -1, Long.MIN_VALUE}) {
+            IllegalArgumentException err = assertThrows(IllegalArgumentException.class,
+                    () -> VPNDetection.builder().httpClient(http).cacheSize(refused),
+                    "a cacheSize of " + refused + " was accepted by the builder");
+            assertTrue(err.getMessage().contains("cacheSize"), err.getMessage());
+        }
+        for (Duration refused : new Duration[] {Duration.ZERO, Duration.ofNanos(-1), Duration.ofMillis(-1),
+                Duration.ofNanos(1), Duration.ofNanos(999_999), ChronoUnit.FOREVER.getDuration().negated()}) {
+            IllegalArgumentException err = assertThrows(IllegalArgumentException.class,
+                    () -> VPNDetection.builder().httpClient(http).cacheTtl(refused),
+                    "a cacheTtl of " + refused + " was accepted by the builder");
+            assertTrue(err.getMessage().contains("cacheTtl"), err.getMessage());
+        }
+        assertThrows(NullPointerException.class, () -> VPNDetection.builder().cacheTtl(null));
+        assertDoesNotThrow(() -> VPNDetection.builder().httpClient(http).cacheSize(1)
+                .cacheTtl(Duration.ofMillis(1)).build().close());
+        assertDoesNotThrow(() -> VPNDetection.builder().httpClient(http).cacheSize(Long.MAX_VALUE)
+                .cacheTtl(Duration.ofDays(30)).build().close());
+        assertEquals(0, http.calls.size(), "refusing a cache option reached the network");
+    }
+
+    /**
      * A trailing slash on the base URL is dropped rather than doubled into every path, which
      * production answers with a redirect this client does not follow. The stub answers ANY path, so
      * a doubled one fails at the assertion on the URL rather than as an unknown route.

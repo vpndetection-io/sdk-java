@@ -59,6 +59,10 @@ public final class VPNDetection implements AutoCloseable {
     // size.
     private static final int BATCH_MAX = 1000;
 
+    // The shortest TTL a cache is built with: a millisecond, below which an answer is gone before a
+    // repeat can ask for it.
+    private static final Duration MIN_CACHE_TTL = Duration.ofMillis(1);
+
     private final ApiClient api;
     private final LookupWireApi lookupApi;
     private final EntitlementWireApi entitlementApi;
@@ -833,8 +837,16 @@ public final class VPNDetection implements AutoCloseable {
             return this;
         }
 
-        /** Maximum number of addresses held. Default 10000. */
+        /**
+         * Maximum number of addresses held. Default 10000.
+         *
+         * @throws IllegalArgumentException for a size below 1. A cache that holds nothing is turned
+         *     off with {@link #cacheEnabled}, and a negative size is no size at all.
+         */
         public Builder cacheSize(long cacheSize) {
+            if (cacheSize < 1) {
+                throw new IllegalArgumentException("cacheSize must be at least 1");
+            }
             this.cacheSize = cacheSize;
             return this;
         }
@@ -843,9 +855,17 @@ public final class VPNDetection implements AutoCloseable {
          * How long an answer stays fresh. Default 1 hour. An answer whose {@link
          * Result#capReached()} is true stays a minute at most, since it can change as soon as the
          * organization's plan or cap does, and every hit raises again.
+         *
+         * @throws IllegalArgumentException for a TTL under one millisecond, zero and a negative
+         *     duration included: an answer that old is gone before a repeat can ask for it, so the
+         *     client would cache nothing. Turn the cache off with {@link #cacheEnabled} instead.
          */
         public Builder cacheTtl(Duration cacheTtl) {
-            this.cacheTtl = Objects.requireNonNull(cacheTtl, "cacheTtl");
+            Objects.requireNonNull(cacheTtl, "cacheTtl");
+            if (cacheTtl.compareTo(MIN_CACHE_TTL) < 0) {
+                throw new IllegalArgumentException("cacheTtl must be at least 1 millisecond");
+            }
+            this.cacheTtl = cacheTtl;
             return this;
         }
 
