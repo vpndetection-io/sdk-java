@@ -17,9 +17,11 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 
 /** The licensed dataset endpoints, which no shared corpus covers. */
 class DatabaseTest {
@@ -221,6 +223,39 @@ class DatabaseTest {
         }
 
         assertEquals(1, http.calls.size(), "a 403 was retried");
+    }
+
+    /**
+     * A 302 whose {@code Location} is absent or empty is a link the call cannot read: a retried
+     * {@code SERVER_ERROR} carrying the 302, from the link and from every transfer that starts with
+     * it. Through 7.1.0 an absent one was a {@code BAD_REQUEST} sent once, and an empty one returned
+     * {@code ""} as the link.
+     */
+    @Test
+    void aRedirectWithNoUsableLocationIsARetriedServerError(@TempDir Path dir) {
+        for (Map<String, String> headers : List.of(Map.<String, String>of(),
+                Map.of("Location", ""), Map.of("Location", "   "))) {
+            String shown = headers.toString();
+            List<Consumer<DatabaseApi>> calls = List.of(
+                    d -> d.downloadUrl("cdn_ip_v1", DatabaseFormat.CSVGZ),
+                    d -> d.downloadBytes("cdn_ip_v1", DatabaseFormat.CSVGZ),
+                    d -> d.download("cdn_ip_v1", DatabaseFormat.CSVGZ, dir.resolve("none.csv.gz")));
+            for (Consumer<DatabaseApi> call : calls) {
+                StubHttpClient http = StubHttpClient.of(Map.of(
+                        "api/v1/database/download", new StubHttpClient.Route(302, "", headers)));
+
+                try (VPNDetection client = VPNDetection.builder().httpClient(http).apiKey("k").retries(1).build()) {
+                    VPNDetectionException err = assertThrows(VPNDetectionException.class,
+                            () -> call.accept(client.database()), shown);
+
+                    assertEquals(ErrorKind.SERVER_ERROR, err.kind(), shown);
+                    assertEquals(302, err.statusCode().orElseThrow(), shown + ": the answer's status");
+                    assertTrue(err.retryable(), shown + ": not marked retryable");
+                }
+                assertEquals(2, http.calls.size(), shown + ": retried");
+            }
+        }
+        assertFalse(Files.exists(dir.resolve("none.csv.gz")), "a file was written for no link");
     }
 
     // Only the response HEAD of a transfer is retried. A 5xx there has written nothing, so it is as
