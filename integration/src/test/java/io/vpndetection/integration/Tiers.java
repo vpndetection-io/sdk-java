@@ -18,11 +18,12 @@ final class Tiers {
      * One rung per plan tier, ascending.
      *
      * <p>{@code widens} is what the rung promises against whichever observable rung sits below it:
-     * the first paid tier serves strictly more than no key; every paid plan answers the same
-     * fields, so a higher paid tier only keeps what the one under it serves. The free rung's key
-     * is on the free plan: its answer is the core answer and no paid field, on its organization's
-     * quota, and a lookup past the quota is a 429 the client raises as {@code quota_exceeded}, so it
-     * promises nothing and is never the rung a later one is compared against.
+     * the first paid tier serves strictly more than no key; each paid plan answers its own tier's
+     * fields, and a higher paid tier is only asserted to keep what the one under it serves. The
+     * free rung's key is on the free plan: its answer is the core answer and no paid field, on its
+     * organization's quota, and a lookup past the quota is a 429 the client raises as {@code
+     * quota_exceeded}, so it promises nothing and is never the rung a later one is compared
+     * against.
      *
      * <p>Field COUNTS are deliberately absent. Pinning "starter answers seven fields" turns a
      * pricing change into a red SDK build; the relation between the tiers is what the client
