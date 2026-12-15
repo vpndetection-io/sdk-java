@@ -389,7 +389,7 @@ public final class Result {
     /**
      * The verdict on the user agent the lookup sent: the agent it names, its kind, and whether this
      * address bears it out ({@code verified}, {@code spoofed}, {@code unverifiable} or {@code
-     * not_bot}). With every field, on a paid plan. Empty when none was sent, when the plan leaves
+     * not_bot}). On a plan that answers it. Empty when none was sent, when the plan leaves
      * it out, and on a bogon, which is answered locally.
      */
     public Optional<UserAgentVerdict> userAgent() {

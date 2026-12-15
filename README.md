@@ -25,7 +25,7 @@ Requires Java 17 or newer. HTTP is the JDK's own `java.net.http.HttpClient`, so 
 
 ## Usage
 
-**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io) and pass it in. A free key answers the core answer on its organization's quota: `ip`, `is_bogon`, `is_vpn`, Tor and relay detection with their detail, `is_anycast`, `hostname`, `location` to the country and `asn` with the AS's country and RPKI status (its type not). Past the quota, each lookup raises `QUOTA_EXCEEDED` until the quota resets (see "Errors"). The Data plan answers every field ([pricing](https://vpndetection.io/pricing)). This library reads `is_anycast`, `hostname` and the AS's country and RPKI status from 7.0.0, and an answer without the AS's type too.
+**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io) and pass it in. A free key answers the core answer on its organization's quota: `ip`, `is_bogon`, `is_vpn`, Tor and relay detection with their detail, `is_anycast`, `hostname`, `location` to the country and `asn` with the AS's country and RPKI status (its type not). Past the quota, each lookup raises `QUOTA_EXCEEDED` until the quota resets (see "Errors"). A paid plan answers more fields, at the volume you need ([pricing](https://vpndetection.io/pricing)). This library reads `is_anycast`, `hostname` and the AS's country and RPKI status from 7.0.0, and an answer without the AS's type too.
 
 ```java
 import io.vpndetection.ErrorKind;
@@ -51,15 +51,15 @@ try {
 
 Build the client once and keep it. It owns a connection pool, a cache and a thread pool, and it is thread safe.
 
-### On the Data plan
+### On a paid plan
 
-The Data plan answers every field: `is_hosting`, `is_cdn` and the four proxy flags as well (from 7.1.0, `is_ispproxy` and its `ispproxy` detail too: a proxy server in a datacenter, on address space an internet service provider registers or announces), the AS's type, and the provider (its ID and its name), confidence and last-seen detail behind each flag; and, read from 7.0.0, `is_bot`, `bot` (whose bot uses the address, what it does and whether its operator vouches for it), `is_carrier`, `is_satellite`, `is_ssh`, `is_smtp`, `is_web`, `is_dns_resolver` and `is_bittorrent` with the detail behind each, the location's region, city, postal code and coordinates, and the address's `company` and `abuse` contact. Plans differ by quota alone.
+A paid plan answers more fields, each plan its own set ([pricing](https://vpndetection.io/pricing)): `is_hosting`, `is_cdn` and the four proxy flags as well (from 7.1.0, `is_ispproxy` and its `ispproxy` detail too: a proxy server in a datacenter, on address space an internet service provider registers or announces), the AS's type, and the provider (its ID and its name), confidence and last-seen detail behind each flag; and, read from 7.0.0, `is_bot`, `bot` (whose bot uses the address, what it does and whether its operator vouches for it), `is_carrier`, `is_satellite`, `is_ssh`, `is_smtp`, `is_web`, `is_dns_resolver` and `is_bittorrent` with the detail behind each, the location's region, city, postal code and coordinates, and the address's `company` and `abuse` contact. A field your plan does not answer is absent from the answer.
 
 ```java
 Result result = client.lookup("45.83.91.1");
 System.out.println(result.isVpn().orElse(false));            // true
-System.out.println(result.isHosting());                      // Optional[true], on the Data plan
-System.out.println(result.vpn().get().getProvider());        // "nordvpn", on the Data plan
+System.out.println(result.isHosting());                      // Optional[true], on a plan that answers it
+System.out.println(result.vpn().get().getProvider());        // "nordvpn", on a plan that answers it
 ```
 
 ### Your own address
@@ -121,7 +121,7 @@ client.lookupBatchAsync(manyIps).thenAccept(results -> System.out.println(result
 
 ### A visitor's user agent
 
-From 7.0.0, pass the `User-Agent` of the request you are deciding on, and on a paid plan the answer says whose bot it names and whether this address bears that out, so a real crawler can be told from one forging its agent:
+From 7.0.0, pass the `User-Agent` of the request you are deciding on, and on a plan that answers it, the answer says whose bot it names and whether this address bears that out, so a real crawler can be told from one forging its agent:
 
 ```java
 Result result = client.lookup(ip, new LookupOptions().userAgent(request.getHeader("User-Agent")));
@@ -331,8 +331,8 @@ result.isHosting().orElse(false);   // when you only want the flag
 result.isHosting().isEmpty();       // on a free key: not in your plan
 result.isVpn().orElse(false);        // when you only want the flag (an Optional from 7.0.0)
 result.capReached().orElse(false);   // false on every answer a call returns, since one that is true raises (from 7.0.0)
-result.isBot().orElse(false);        // an automated client uses the address, on a paid plan (from 7.0.0)
-result.bot().map(BotDetail::getVerified).orElse(false); // its operator vouches for it, on a paid plan (from 7.0.0)
+result.isBot().orElse(false);        // an automated client uses the address, on a plan that answers it (from 7.0.0)
+result.bot().map(BotDetail::getVerified).orElse(false); // its operator vouches for it, on a plan that answers it (from 7.0.0)
 ```
 
 ### A value the API adds
