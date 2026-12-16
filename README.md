@@ -75,8 +75,8 @@ Same answer `lookup` would give for that address, and the same cost against your
 
 ```java
 Entitlement acct = client.myEntitlement();
-System.out.println(acct.getPlan().getName());        // Data, what to show (from 7.0.0)
-System.out.println(acct.getPlan().getKey());         // data_4, what to compare against
+System.out.println(acct.getPlan().getName());        // the plan's name, what to show (from 7.0.0)
+System.out.println(acct.getPlan().getKey());         // the plan's key, what to compare against
 System.out.println(acct.getUsage().getRequests());  // 580
 System.out.println(acct.getUsage().getWindowEnd()); // when the quota resets
 ```
