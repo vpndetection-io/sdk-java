@@ -713,7 +713,7 @@ class ConformanceTest {
 
     // The message of a capped answer's error: no figure, no plan.
     private static final String CAPPED_MESSAGE =
-            "the organization's lookups with every field are used; this answer has the basics";
+            "the organization's quota is used up; this answer has the basics";
 
     // A capped entry is that entry's error, with its answer as the result, as a failing address's
     // value is its error; the other entries are answered, the batch returns, nothing is retried.

@@ -15,7 +15,7 @@ public final class CappedAnswerException extends VPNDetectionException {
     private static final long serialVersionUID = 1L;
 
     private static final String MESSAGE =
-            "the organization's lookups with every field are used; this answer has the basics";
+            "the organization's quota is used up; this answer has the basics";
 
     CappedAnswerException(Result result) {
         super(ErrorKind.QUOTA_EXCEEDED, MESSAGE, 200, null, null, result);

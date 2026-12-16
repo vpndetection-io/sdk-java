@@ -71,7 +71,7 @@ final class CappedAnswerTest {
     }
 
     private static final String MESSAGE =
-            "the organization's lookups with every field are used; this answer has the basics";
+            "the organization's quota is used up; this answer has the basics";
 
     // The failure a capped answer is: quota_exceeded, status 200, never retried, no figure or plan.
     private static VPNDetectionException assertCapped(VPNDetectionException err, String why) {
