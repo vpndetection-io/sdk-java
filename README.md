@@ -25,7 +25,7 @@ Requires Java 17 or newer. HTTP is the JDK's own `java.net.http.HttpClient`, so 
 
 ## Usage
 
-**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io) and pass it in. A free key answers the core answer on its organization's quota: `ip`, `is_bogon`, `is_vpn`, Tor and relay detection with their detail, `is_anycast`, `hostname`, `location` to the country and `asn` with the AS's country and RPKI status (its type not). Past the quota, each lookup raises `QUOTA_EXCEEDED` until the quota resets (see "Errors"). A paid plan answers more fields, at the volume you need ([pricing](https://vpndetection.io/pricing)). This library reads `is_anycast`, `hostname` and the AS's country and RPKI status from 7.0.0, and an answer without the AS's type too.
+**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io) and pass it in. A free key returns the core fields on its organization's quota: `ip`, `is_bogon`, `is_vpn`, Tor and relay detection with their detail, `is_anycast`, `hostname`, `location` to the country and `asn` with the AS's country and RPKI status (its type not). Past the quota, each lookup raises `QUOTA_EXCEEDED` until the quota resets (see "Errors"). A paid plan answers more fields, at the volume you need ([pricing](https://vpndetection.io/pricing)). This library reads `is_anycast`, `hostname` and the AS's country and RPKI status from 7.0.0, and an answer without the AS's type too.
 
 ```java
 import io.vpndetection.ErrorKind;
