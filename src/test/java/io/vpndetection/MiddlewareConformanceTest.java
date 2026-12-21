@@ -38,11 +38,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class MiddlewareConformanceTest {
     private static final ObjectMapper MAPPER = ApiClient.createDefaultObjectMapper();
     private static final Set<String> BOUND_KEYS = Set.of("gte", "gt", "lte", "lt");
+    private static JsonNode lookup;
     private static JsonNode middleware;
 
     @BeforeAll
     static void loadCorpus() throws IOException {
-        middleware = MAPPER.readTree(Path.of("testdata", "testdata.json").toFile()).get("middleware");
+        JsonNode corpus = MAPPER.readTree(Path.of("testdata", "testdata.json").toFile());
+        lookup = corpus.get("lookup");
+        middleware = corpus.get("middleware");
     }
 
     @Test
@@ -206,6 +209,62 @@ class MiddlewareConformanceTest {
                     () -> Condition.validate(toConditions(c.get("condition"))), why);
             assertTrue(e.getMessage().contains("constrains nothing"), why);
         }
+    }
+
+    // Every comparison with NaN is false, so Bound.gte(NaN) held for every answer carrying the member and
+    // blocked every request from a public peer, and Bound.lt(NaN) never matched: both are refused when
+    // the middleware is built, by the member's path.
+    @Test
+    void aBoundWithANaNLimitIsRefusedWhenTheMiddlewareIsBuilt() throws IOException {
+        double nan = Double.NaN;
+        List<Map.Entry<String, Bound>> ways = List.of(
+                Map.entry("gte", Bound.gte(nan)),
+                Map.entry("gt", Bound.gt(nan)),
+                Map.entry("lte", Bound.lte(nan)),
+                Map.entry("lt", Bound.lt(nan)),
+                Map.entry("gte", Bound.gte(1).andGte(nan)),
+                Map.entry("gt", Bound.gte(1).andGt(nan)),
+                Map.entry("lte", Bound.gte(1).andLte(nan)),
+                Map.entry("lt", Bound.gte(1).andLt(nan)));
+        JsonNode body = answer("free-location-asn");
+        String ip = body.get("ip").asText();
+        StubHttpClient http = StubHttpClient.of(Map.of(ip, StubHttpClient.Route.ok(MAPPER.writeValueAsString(body))));
+        try (VPNDetection client = VPNDetection.builder().httpClient(http).apiKey("k").cacheEnabled(false)
+                .retries(0).build()) {
+            for (Map.Entry<String, Bound> built : ways) {
+                IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
+                        () -> new Core<>(new Options<String>().client(client)
+                                .blockCondition(Map.of("asn", Map.of("asn", built.getValue()))),
+                                request -> ip), built.toString());
+                assertTrue(refused.getMessage().contains("asn.asn"), refused.getMessage());
+                assertTrue(refused.getMessage().contains(built.getKey() + " limit is NaN"), refused.getMessage());
+            }
+
+            // An any-of, and a second condition in the list, are walked too.
+            List<Map<String, Object>> inAnyOf = List.of(Map.of("is_vpn", true),
+                    Map.of("asn", Map.of("asn", List.of(Bound.gte(5), Bound.lt(nan)))));
+            IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
+                    () -> new Core<>(new Options<String>().client(client).blockCondition(inAnyOf),
+                            request -> ip));
+            assertTrue(refused.getMessage().contains("asn.asn"), refused.getMessage());
+
+            // An infinite limit is a number and stays one: it matches every answer, or none.
+            Bound everyAnswer = Bound.gte(Double.NEGATIVE_INFINITY).andLt(Double.POSITIVE_INFINITY);
+            for (Map.Entry<Bound, Boolean> limit : Map.of(everyAnswer, true, Bound.gte(99999), false).entrySet()) {
+                Core<String> core = new Core<>(new Options<String>().client(client)
+                        .blockCondition(Map.of("asn", Map.of("asn", limit.getKey()))), request -> ip);
+                assertEquals(limit.getValue(), core.evaluate("request").isBlocked(), limit.getKey().toString());
+            }
+        }
+    }
+
+    private static JsonNode answer(String name) {
+        for (JsonNode c : lookup) {
+            if (name.equals(c.get("name").asText())) {
+                return c.get("body");
+            }
+        }
+        throw new AssertionError("no " + name + " in the corpus's lookup cases");
     }
 
     private static Result resultFor(JsonNode c) throws IOException {
