@@ -63,7 +63,9 @@ public final class Condition {
      * can never match and the block would silently never fire. Gating is per top-level member,
      * which is why only the first path segment is checked: a detail object present but empty is a
      * real answer meaning the flag is false, not a plan gap. The exception is the few members a
-     * plan may leave out of an object every plan answers ({@link #PLAN_MEMBERS}), named by path.
+     * plan may leave out of an object every plan answers ({@link #PLAN_MEMBERS}), named by path. A
+     * number, a string or a flag holds no members, so a nested condition inside one can never match,
+     * and each of its terms is reported by its path too.
      *
      * <p>A bogon's answer reports nothing missing: it is synthesized in the widest shape, so every
      * member is present but a user agent's verdict, which the API answers for a bogon and the client
@@ -92,9 +94,30 @@ public final class Condition {
                         missing.add(path);
                     }
                 }
+                collectInsideScalars(entry.getValue(), served.get(entry.getKey()), entry.getKey(), missing);
             }
         }
         return missing;
+    }
+
+    // Each term of a nested condition written inside a number, a string or a flag, by its path. An
+    // object is descended for the members it holds; one it lacks is no plan gap, and a list's
+    // elements differ, so neither is reported.
+    private static void collectInsideScalars(Object want, Object got, String path, List<String> missing) {
+        if (!(want instanceof Map<?, ?> nested) || got == null || got instanceof List<?>) {
+            return;
+        }
+        for (Map.Entry<?, ?> entry : nested.entrySet()) {
+            String inside = path + "." + entry.getKey();
+            if (constraintCount(entry.getValue()) == 0) {
+                continue;
+            }
+            if (got instanceof Map<?, ?> object) {
+                collectInsideScalars(entry.getValue(), object.get(entry.getKey()), inside, missing);
+            } else if (!missing.contains(inside)) {
+                missing.add(inside);
+            }
+        }
     }
 
     // Whether a nested condition constrains `member`, directly or inside an any-of.
@@ -113,14 +136,17 @@ public final class Condition {
     }
 
     /**
-     * Refuse a condition that constrains nothing, or holds a {@link Bound} with a NaN limit.
+     * Refuse a condition that constrains nothing, holds a {@link Bound} with a NaN limit, or writes a
+     * bound as a plain map.
      *
      * <p>Ignoring {@code false} means {@code {"is_vpn": false}} and an empty map have no terms left
      * to satisfy, so they would match every answer and block all traffic. Nobody writes that on
      * purpose, and failing when the middleware is built beats discovering it in production.
      *
      * <p>Every comparison with NaN is false, so a NaN limit made a bound hold for every answer
-     * carrying the member, or for none. The refusal names the member's path.
+     * carrying the member, or for none. A map such as {@code {"gte": 5}} reads as a nested condition
+     * on a member named {@code gte}, which no answer holds, so it never matched: write it as {@code
+     * Bound.gte(5)}. Both refusals name the member's path.
      */
     public static void validate(List<Map<String, Object>> conditions) {
         if (conditions == null) {
@@ -133,11 +159,11 @@ public final class Condition {
                                 + "block every request; a member set to false or null is ignored, "
                                 + "so state the positive signals you act on");
             }
-            refuseNaNBounds(one, "");
+            refuseUnusableBounds(one, "");
         }
     }
 
-    private static void refuseNaNBounds(Object condition, String path) {
+    private static void refuseUnusableBounds(Object condition, String path) {
         if (condition instanceof Bound bound) {
             String side = bound.nanSide();
             if (side != null) {
@@ -146,15 +172,28 @@ public final class Condition {
                                 + " limit is NaN, which no answer can be compared with");
             }
         } else if (condition instanceof Map<?, ?> map) {
+            // The condition itself is at no path, and its keys are members rather than a bound.
+            if (!path.isEmpty() && isPlainBound(map)) {
+                throw new IllegalArgumentException(
+                        "vpndetection: block condition " + path + " has a bound written as a plain map, "
+                                + map + ", which no answer can match; build it with Bound, as in "
+                                + "Bound.gte(5)");
+            }
             for (Map.Entry<?, ?> entry : map.entrySet()) {
-                refuseNaNBounds(entry.getValue(), path.isEmpty() ? String.valueOf(entry.getKey())
+                refuseUnusableBounds(entry.getValue(), path.isEmpty() ? String.valueOf(entry.getKey())
                         : path + "." + entry.getKey());
             }
         } else if (condition instanceof Collection<?> anyOf) {
             for (Object entry : anyOf) {
-                refuseNaNBounds(entry, path);
+                refuseUnusableBounds(entry, path);
             }
         }
+    }
+
+    // A map of nothing but bound operators names no member any answer holds.
+    private static boolean isPlainBound(Map<?, ?> map) {
+        return !map.isEmpty() && map.keySet().stream()
+                .allMatch(key -> key instanceof String operator && BOUND_KEYS.contains(operator));
     }
 
     /** How many leaf constraints a condition actually carries. */
