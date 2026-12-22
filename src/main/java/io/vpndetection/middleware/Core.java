@@ -33,6 +33,9 @@ public final class Core<R> {
 
     private static final System.Logger LOG = System.getLogger("io.vpndetection");
 
+    // What the warning about a non-public client address is remembered as.
+    private static final String NOT_PUBLIC = "not-public";
+
     // A capped lookup and a spent quota repeat on every request until the quota resets or the plan
     // changes, so both are logged once a minute per Core, sharing the minute, never once per request.
     private static final long CAPPED_LOG_INTERVAL_NANOS = TimeUnit.MINUTES.toNanos(1);
@@ -162,8 +165,8 @@ public final class Core<R> {
         if (bogon) {
             // Expected in local development. Anywhere else it means a proxy sits in front and its
             // own address is what reached us.
-            warn("resolved the client address as " + ip + ", which is not a public address. If "
-                    + "this application runs behind a proxy or load balancer, configure its "
+            warn(NOT_PUBLIC, "resolved the client address as " + ip + ", which is not a public address. "
+                    + "If this application runs behind a proxy or load balancer, configure its "
                     + "trusted-proxy setting or pass an ipSelector that reads your edge's header.");
         }
 
@@ -258,7 +261,13 @@ public final class Core<R> {
     // A misconfiguration is the same on every request, so saying so once is a warning and saying
     // so a million times is an outage of its own.
     private void warn(String message) {
-        if (!warned.add(message)) {
+        warn(message, message);
+    }
+
+    // A message holding what a visitor can write, as an address from a header is, is remembered by
+    // its kind: by its text it would be logged and kept once for every address they make up.
+    private void warn(String kind, String message) {
+        if (!warned.add(kind)) {
             return;
         }
         if (options.onWarn != null) {

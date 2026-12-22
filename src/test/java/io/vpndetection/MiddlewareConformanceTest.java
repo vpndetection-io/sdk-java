@@ -9,6 +9,8 @@ import io.vpndetection.middleware.Condition;
 import io.vpndetection.middleware.Core;
 import io.vpndetection.middleware.Lookup;
 import io.vpndetection.middleware.Options;
+import io.vpndetection.middleware.RequestView;
+import io.vpndetection.middleware.Selectors;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -132,6 +134,36 @@ class MiddlewareConformanceTest {
             assertFalse(passed.isBlocked(), "an answer with is_bot false passes");
             assertEquals(Optional.of(false), passed.result().orElseThrow().isBot());
             assertEquals(2, http.calls.size(), "both answers were served, neither answered locally");
+        }
+    }
+
+    // A visitor who writes the header the selector reads can name a new private address on every
+    // request, so the warning about one is kept by its kind, not by its text.
+    @Test
+    void corpusWarnsOfANonPublicAddressOnce() {
+        JsonNode c = middleware.get("bogonWarning");
+        int expected = c.get("warnings").asInt();
+        StubHttpClient http = StubHttpClient.of(Map.of(
+                "8.8.8.8", StubHttpClient.Route.ok("{\"ip\": \"8.8.8.8\", \"is_vpn\": false}")));
+        List<String> warnings = new ArrayList<>();
+        Selectors<String> selectors = new Selectors<>(ip -> new RequestView(name -> ip, () -> null));
+        try (VPNDetection client = VPNDetection.builder().httpClient(http).build()) {
+            Core<String> core = new Core<>(new Options<String>().client(client)
+                    .ipSelector(selectors.header("X-Real-IP"))
+                    .blockCondition(Map.of("is_hosting", true))
+                    .onWarn(warnings::add), request -> null);
+            for (JsonNode ip : c.get("ips")) {
+                core.evaluate(ip.asText());
+            }
+
+            assertEquals(expected, warnings.size(), warnings.toString());
+            assertTrue(warnings.get(0).contains(c.get("ips").get(0).asText()), warnings.get(0));
+            assertEquals(List.of(), http.calls, "no lookup is sent for an address that is not public");
+
+            core.evaluate("8.8.8.8");
+
+            assertEquals(expected + 1, warnings.size(), warnings.toString());
+            assertTrue(warnings.get(expected).contains("is_hosting"), warnings.get(expected));
         }
     }
 
