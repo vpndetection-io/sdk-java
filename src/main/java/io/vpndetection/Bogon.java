@@ -20,13 +20,14 @@ public final class Bogon {
      * and Teredo ranges that wrap them.
      *
      * <p>These can never be VPN or proxy infrastructure, so the client answers them itself and they
-     * never cost a request. Anything that does not parse as an address is not a bogon.
+     * never cost a request. An IPv6 address with its zone ({@code fe80::1%eth0}) is judged without
+     * it. Anything that does not parse as an address is not a bogon.
      */
     public static boolean isBogon(String ip) {
         if (ip == null) {
             return false;
         }
-        String carried = unmapped(ip);
+        String carried = unmapped(withoutZone(ip));
         // What still has a colon is IPv6, the IPv4-compatible ::a.b.c.d included, which stays
         // inside ::/96.
         if (carried.indexOf(':') >= 0) {
@@ -35,6 +36,14 @@ public final class Bogon {
         }
         BigInteger a = parseV4(carried);
         return a != null && contains(V4, a);
+    }
+
+    // An IPv6 address's zone (RFC 4007), the "%eth0" of "fe80::1%eth0", names an interface on this
+    // host and is no part of the address. Cut off the text: InetAddress would look the interface up.
+    private static String withoutZone(String ip) {
+        int zone = ip.indexOf('%');
+        boolean zoned = zone >= 0 && zone < ip.length() - 1 && ip.lastIndexOf(':', zone) >= 0;
+        return zoned ? ip.substring(0, zone) : ip;
     }
 
     /**

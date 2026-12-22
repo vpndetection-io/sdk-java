@@ -5,6 +5,7 @@ import io.vpndetection.middleware.Lookup;
 import io.vpndetection.middleware.Options;
 import org.junit.jupiter.api.Test;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -28,10 +29,42 @@ class ZonedPeerTest {
                 assertFalse(found.isBlocked(), peer);
                 assertTrue(found.error().isEmpty(), peer);
                 assertTrue(found.result().orElseThrow().isBogon(), peer);
-                String bare = peer.trim();
-                assertEquals(bare.substring(0, bare.indexOf('%')), found.ip().orElseThrow());
+                assertEquals(peer.trim(), found.ip().orElseThrow());
+                assertEquals(peer.trim(), found.result().orElseThrow().ip());
                 assertEquals(0, http.calls.size(), peer);
             }
+        }
+    }
+
+    // The lookup and the batch answer a zoned bogon themselves, under the text as passed.
+    @Test
+    void aZonedBogonSendsNothingAndKeepsItsText() {
+        List<String> zoned = List.of("fe80::1%eth0", "::1%lo", "fe80::1%eth0.100", "::ffff:10.0.0.1%eth0");
+        StubHttpClient http = StubHttpClient.of(Map.of());
+        try (VPNDetection client = VPNDetection.builder().httpClient(http).build()) {
+            for (String ip : zoned) {
+                Result answer = client.lookup(ip);
+                assertTrue(answer.isBogon(), ip);
+                assertEquals(ip, answer.ip());
+            }
+            LinkedHashMap<String, BatchResult> batch = client.lookupBatch(zoned);
+            assertEquals(zoned, List.copyOf(batch.keySet()));
+            batch.forEach((ip, entry) -> assertEquals(ip, entry.orElseThrow().ip()));
+            assertEquals(List.of(), http.calls);
+        }
+    }
+
+    // The API refuses an address carrying a zone, so the middleware asks about a public peer without it.
+    @Test
+    void aPublicPeerWithAZoneIsAskedAboutWithoutIt() {
+        String bare = "2606:4700:4700::1111";
+        StubHttpClient http = StubHttpClient.of(Map.of(
+                bare, StubHttpClient.Route.ok("{\"ip\": \"" + bare + "\", \"is_vpn\": false}")));
+        try (VPNDetection client = VPNDetection.builder().httpClient(http).build()) {
+            Core<String> core = new Core<>(new Options<String>().client(client), request -> bare + "%eth0");
+
+            assertEquals(bare, core.evaluate("request").ip().orElseThrow());
+            assertEquals(List.of(VPNDetection.DEFAULT_BASE_URL + "/2606%3A4700%3A4700%3A%3A1111"), http.calls);
         }
     }
 
