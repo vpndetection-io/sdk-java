@@ -408,7 +408,7 @@ class ConformanceTest {
      * A {@code Retry-After} is digits, or one of RFC 9110's three date forms in GMT, and nothing
      * else, from a lookup's 429 and a database call's alike. {@code Long.parseLong} took a sign, so
      * {@code +1} was a one-second throttle, and only the IMF-fixdate was read, so an RFC 850 or
-     * asctime date made the 429 a spent allowance, through 6.4.2.
+     * asctime date made the 429 a spent quota, through 6.4.2.
      */
     @Test
     void aRetryAfterIsDigitsOrAnHttpDateAndNothingElse() {
@@ -683,7 +683,7 @@ class ConformanceTest {
         }
     }
 
-    // A per-entry failure carries no headers, so its 429 can only be a spent allowance, and a 500
+    // A per-entry failure carries no headers, so its 429 can only be a spent quota, and a 500
     // is the server's; neither is retried per entry, because retries belong to the call and the
     // call succeeded.
     @Test

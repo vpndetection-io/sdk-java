@@ -29,13 +29,13 @@ import java.util.Optional;
 import java.util.concurrent.CompletionException;
 
 /**
- * What a capped answer does: an answer with {@code cap_reached} true (a free key past its
- * organization's full answers for the day, a paid key past its quota or overage cap) carries the
- * basics, with no {@code is_vpn} and no AS type, and a lookup RAISES it as {@code quota_exceeded}
- * rather than return it, so an integration cannot run on without the fields it was built on without
- * noticing. The answer rides on the error, where {@code is_vpn} and {@code asn.type} read absent,
- * never false or empty. The answers are the corpus's own, from a public address, since a bogon is
- * answered locally and would pass every case vacuously.
+ * What a capped answer does: an answer with {@code cap_reached} true (a key past its
+ * organization's quota or overage cap) carries the basics, with no {@code is_vpn} and no AS type,
+ * and a lookup RAISES it as {@code quota_exceeded} rather than return it, so an integration cannot
+ * run on without the fields it was built on without noticing. The answer rides on the error, where
+ * {@code is_vpn} and {@code asn.type} read absent, never false or empty. The answers are the
+ * corpus's own, from a public address, since a bogon is answered locally and would pass every case
+ * vacuously.
  */
 final class CappedAnswerTest {
     private static final ObjectMapper MAPPER = new ObjectMapper();
@@ -262,7 +262,7 @@ final class CappedAnswerTest {
     @Test
     void aSpentQuotaThatIsNotACappedAnswerStaysTheBareError() {
         StubHttpClient http = StubHttpClient.of(Map.of(IP, new StubHttpClient.Route(429,
-                "{\"error\": \"the allowance is spent\"}", Map.of())));
+                "{\"error\": \"the quota is used until it resets\"}", Map.of())));
         try (VPNDetection client = VPNDetection.builder().httpClient(http).apiKey("k").retries(2).build()) {
             VPNDetectionException err = assertThrows(VPNDetectionException.class, () -> client.lookup(IP));
 

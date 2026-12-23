@@ -39,8 +39,9 @@ class TransportTest {
     private final List<String> authorizations = new CopyOnWriteArrayList<>();
     private final AtomicInteger spentLookups = new AtomicInteger();
     private final AtomicInteger spentBatches = new AtomicInteger();
-    private static final String SPENT = "lookups without an API key are used up for today; a free key answers on:"
-            + " https://app.vpndetection.io/auth/signup";
+    private static final String SPENT = "this address's quota without an API key is used until it resets; "
+            + "a free key answers on: https://app.vpndetection.io/auth/signup"
+            + "?utm_source=api&utm_medium=referral&utm_campaign=keyless-limit";
     private HttpServer server;
 
     @BeforeEach
@@ -121,10 +122,10 @@ class TransportTest {
         }
     }
 
-    // A 429 without Retry-After is a keyless lookup past its address's allowance for the day: the
+    // A 429 without Retry-After is a keyless lookup past its address's quota: the
     // API's word is final, so it is sent once with retries on, whatever the call.
     @Test
-    void aLookupPastTheDaysAllowanceIsSentOnceAndReachesTheCallerAsQuotaExceeded() {
+    void aLookupPastASpentQuotaIsSentOnceAndReachesTheCallerAsQuotaExceeded() {
         try (VPNDetection client = VPNDetection.builder()
                 .baseUrl("http://127.0.0.1:" + server.getAddress().getPort())
                 .cacheEnabled(false)
@@ -135,12 +136,12 @@ class TransportTest {
             assertEquals(ErrorKind.QUOTA_EXCEEDED, e.kind());
             assertFalse(e.retryable());
             assertEquals(SPENT, e.getMessage());
-            assertEquals(1, spentLookups.get(), "a spent allowance was sent again");
+            assertEquals(1, spentLookups.get(), "a spent quota was sent again");
         }
     }
 
     @Test
-    void aBatchPastTheDaysAllowanceIsSentOnceAndEveryAddressCarriesQuotaExceeded() {
+    void aBatchPastASpentQuotaIsSentOnceAndEveryAddressCarriesQuotaExceeded() {
         try (VPNDetection client = VPNDetection.builder()
                 .baseUrl("http://127.0.0.1:" + server.getAddress().getPort())
                 .cacheEnabled(false)
@@ -153,7 +154,7 @@ class TransportTest {
             assertEquals(ErrorKind.QUOTA_EXCEEDED, e.kind());
             assertFalse(e.retryable());
             assertEquals(SPENT, e.getMessage());
-            assertEquals(1, spentBatches.get(), "a spent allowance was sent again");
+            assertEquals(1, spentBatches.get(), "a spent quota was sent again");
         }
     }
 
@@ -177,7 +178,7 @@ class TransportTest {
         assertTrue(took < 5000, "took " + took + "ms, past the bound");
     }
 
-    // 1.1.1.1 is served, 6.6.6.6 and the batch are past the day's allowance with no Retry-After,
+    // 1.1.1.1 is served, 6.6.6.6 and the batch are past the quota with no Retry-After,
     // notanip is refused, 8.8.8.8 and the token endpoint stall half way through
     // their bodies, 7.7.7.7 trickles its body a byte every 20 ms, and 9.9.9.9 stalls before its
     // headers, each until the test is over.

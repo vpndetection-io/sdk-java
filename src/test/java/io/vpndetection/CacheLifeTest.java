@@ -79,7 +79,7 @@ class CacheLifeTest {
         }
     }
 
-    // A plain answer, or one past its organization's allowance.
+    // A plain answer, or one past its organization's quota.
     private static String body(boolean capped) {
         return capped
                 ? "{\"ip\":\"" + IP + "\",\"cap_reached\":true}"
