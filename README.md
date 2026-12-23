@@ -3,9 +3,7 @@
 [![Maven Central](https://img.shields.io/maven-central/v/io.vpndetection/vpndetection.svg)](https://central.sonatype.com/artifact/io.vpndetection/vpndetection)
 [![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-The official Java client library for the [VPNDetection](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-java) API.
-
-It tells you whether an IP address is a VPN, residential proxy, Tor node, relay or hosting server.
+Decide about a visitor from Java: a VPN, a proxy, Tor, a relay or a server, with one thread-safe client and no HTTP library of its own. This is the official library for the [VPNDetection](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-java) API: give it the IP address a request came from, and it tells you what that person is behind, so your code can let them through or ask for more.
 
 ## Getting Started
 
@@ -21,332 +19,256 @@ It tells you whether an IP address is a VPN, residential proxy, Tor node, relay 
 implementation 'io.vpndetection:vpndetection:7.1.0'
 ```
 
-Requires Java 17 or newer. HTTP is the JDK's own `java.net.http.HttpClient`, so there is no third-party HTTP stack to reconcile with yours.
+It runs on Java 17 and newer, over the JDK's own `java.net.http`, and brings Jackson and Caffeine with it. The key is free and needs no card: make one in the [console](https://app.vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-java) and put it in the environment.
 
-## Usage
+```bash
+export VPNDETECTION_API_KEY="YOUR_API_KEY"
+```
 
-**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-java) and pass it in. A free key returns the core fields on its organization's quota: `ip`, `is_bogon`, `is_vpn`, Tor and relay detection with their detail, `is_anycast`, `hostname`, `location` to the country and `asn` with the AS's country and RPKI status (its type not). Past the quota, each lookup raises `QUOTA_EXCEEDED` until the quota resets (see "Errors"). A paid plan answers more fields, at the volume you need ([pricing](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=sdk-java)). This library reads `is_anycast`, `hostname` and the AS's country and RPKI status from 7.0.0, and an answer without the AS's type too.
+Here is a payments service asking about a buyer before it charges the card:
 
 ```java
-import io.vpndetection.ErrorKind;
 import io.vpndetection.Result;
 import io.vpndetection.VPNDetection;
 import io.vpndetection.VPNDetectionException;
+import java.time.Duration;
 
-VPNDetection client = VPNDetection.builder()
-        .apiKey(System.getenv("VPNDETECTION_API_KEY"))
-        .build();
+public class PaymentCheck {
+    enum Decision { ALLOW, ASK, HOLD, RECORD }
 
-try {
-    Result result = client.lookup("45.83.91.1");
-    System.out.println(result.isVpn().orElse(false));            // true
-    System.out.println(result.location().get().getCountry());    // the ISO 3166 country code
-    System.out.println(result.asn().get().getName());            // who runs the announcing network
-} catch (VPNDetectionException e) {
-    if (e.kind() == ErrorKind.QUOTA_EXCEEDED) {
-        // Your organization's quota is spent: retrying cannot help until the quota resets.
+    private static final VPNDetection CLIENT = VPNDetection.builder()
+            .apiKey(System.getenv("VPNDETECTION_API_KEY"))
+            .requestTimeout(Duration.ofSeconds(2))   // a buyer is waiting
+            .retries(0)
+            .build();
+
+    // oddOrder is your own judgment, such as a card from one country and a delivery to another
+    static Decision beforeCharging(String ip, boolean oddOrder) {
+        Result buyer;
+        try {
+            buyer = CLIENT.lookup(ip);
+        } catch (VPNDetectionException e) {
+            System.err.println("buyer not checked: " + e.kind());
+            return Decision.RECORD;   // no answer: charge, and mark the payment unchecked
+        }
+        if (buyer.isRelay().orElse(false)) {
+            return Decision.ALLOW;    // an iPhone on Private Relay, or an office gateway
+        }
+        if (buyer.isTor().orElse(false)) {
+            return Decision.HOLD;     // a person reads the order first
+        }
+        if (buyer.isVpn().orElse(false)) {
+            return oddOrder ? Decision.ASK : Decision.ALLOW;   // ask: 3-D Secure, then charge
+        }
+        return Decision.ALLOW;
+    }
+
+    public static void main(String[] args) {
+        // An odd order, through a VPN server in New York
+        System.out.println(beforeCharging("138.199.10.128", true));   // ASK
     }
 }
 ```
 
-Build the client once and keep it. It owns a connection pool, a cache and a thread pool, and it is thread safe.
+A VPN alone stops nobody here, since plenty of paying customers use one. [Checkout](https://docs.vpndetection.io/guides/checkout?utm_source=readme&utm_medium=referral&utm_campaign=sdk-java) shows what to weigh it with, and the [table of rules](https://docs.vpndetection.io/guides?utm_source=readme&utm_medium=referral&utm_campaign=sdk-java) does the same for sign-ups and logins. Relays come first because many of their addresses are servers and some are flagged as proxies too, so a rule that reads those flags earlier turns iPhone users away. In a web app, check that the address you pass is the buyer's and not your load balancer's ([how to tell](https://docs.vpndetection.io/get-started/visitor-address?utm_source=readme&utm_medium=referral&utm_campaign=sdk-java)).
 
-### On a paid plan
-
-A paid plan answers more fields, each plan its own set ([pricing](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=sdk-java)): `is_hosting`, `is_cdn` and the four proxy flags as well (from 7.1.0, `is_ispproxy` and its `ispproxy` detail too: a proxy server in a datacenter, on address space an internet service provider registers or announces), the AS's type, and the provider (its ID and its name), confidence and last-seen detail behind each flag; and, read from 7.0.0, `is_bot`, `bot` (whose bot uses the address, what it does and whether its operator vouches for it), `is_carrier`, `is_satellite`, `is_ssh`, `is_smtp`, `is_web`, `is_dns_resolver` and `is_bittorrent` with the detail behind each, the location's region, city, postal code and coordinates, and the address's `company` and `abuse` contact. A field your plan does not answer is absent from the answer.
+The flags are methods on `Result`, and what stands behind a flag is an object with getters. `map` walks into one without a null check (`Location` and its neighbors are in `io.vpndetection.model`):
 
 ```java
-Result result = client.lookup("45.83.91.1");
-System.out.println(result.isVpn().orElse(false));            // true
-System.out.println(result.isHosting());                      // Optional[true], on a plan that answers it
-System.out.println(result.vpn().get().getProvider());        // "nordvpn", on a plan that answers it
+String country = buyer.location().map(Location::getCountry).orElse("");    // US
+String network = buyer.asn().map(Asn::getName).orElse("");                 // Datacamp Limited
+String service = buyer.vpn().map(VpnDetail::getProviderName).orElse("");   // NordVPN, where your plan answers it
 ```
 
-### Your own address
+## Empty means nobody checked
+
+A flag is an `Optional<Boolean>`, so it has three states. `Optional.of(false)` says the address was checked and isn't one. `Optional.empty()` says your key's plan doesn't answer that question at all.
+
+`orElse(false)` folds the two together, which is right for a flag your plan answers and a trap for any other. With a free key, `if (buyer.isResproxy().orElse(false))` compiles, passes review and never fires. The fields are fixed by the plan, so looking up any one public address tells you:
 
 ```java
-Result result = client.myIp();
-System.out.println(result.ip());   // the address we saw this call come from
+if (client.lookup("8.8.8.8").isResproxy().isEmpty()) {
+    throw new IllegalStateException("this key's plan has no is_resproxy, so the proxy rule can never fire");
+}
 ```
 
-Same answer `lookup` would give for that address, and the same cost against your organization's quota. It is deliberately not cached: which address you are is the whole question, and a machine that moves between networks would otherwise be told where it used to be.
+Run this before you deploy, and not when the application starts, which would then depend on getting an answer. A private address is no good for it, since the library answers `10.0.0.1` by itself, with every field present and false. Inside an object the getters return plain values: `null` where your plan leaves one out (`location.getCity()` with a free key) or the flag is `false`, and an empty string where the value isn't known. [Which plan answers what](https://docs.vpndetection.io/get-started/plans-and-fields?utm_source=readme&utm_medium=referral&utm_campaign=sdk-java) is in the docs, and a [paid plan](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=sdk-java) adds servers, proxies and the name of the service.
 
-### Your plan and usage
+## Keep one client
+
+Build it when the application starts and share it. The hour of answers it remembers, its connections and its threads all live in that one object, so a client made for each request looks every visitor up again. It is `AutoCloseable`: `close()` stops the threads behind the async and batch calls, and since those are daemon threads, a program that never closes it still exits.
+
+Virtual threads suit it. `lookup` blocks, and a thousand threads asking about one address at the same moment share a single request. `lookupAsync` and its siblings return a `CompletableFuture` and run, as batches do, on the client's own pool. On Java 21, `.executor(Executors.newVirtualThreadPerTaskExecutor())` on the builder gives them virtual threads too. Don't pass a small fixed pool there: `lookupBatchAsync` holds one of its threads while it waits for others, and with none left it waits forever.
+
+An outbound proxy or a private certificate goes in as your own `HttpClient`, with `.httpClient(...)`. Leave its redirects off, which is the JDK's default, or the database downloads fail.
+
+In Spring Boot, take the [starter](https://docs.vpndetection.io/integrations/spring-boot?utm_source=readme&utm_medium=referral&utm_campaign=sdk-java) instead: it looks each request up before your controller runs.
+
+## When no answer comes
+
+`VPNDetectionException` is unchecked, so the compiler won't remind you to catch it. Catch it where you decide, and log `e.kind()` as above, because a wrong key and a slow network look alike to the buyer and are different people's work.
+
+| `e.kind()` | What happened | What to do |
+| --- | --- | --- |
+| `NETWORK` | no connection, or the timeout ran out | decide without an answer |
+| `SERVER_ERROR` | the API failed | the same |
+| `RATE_LIMITED` | too many lookups at once | the same; `e.retryAfter()` says how long it lasts |
+| `QUOTA_EXCEEDED` | your organization's quota is used | tell whoever looks after the account, since no retry helps until it resets |
+| `UNAUTHORIZED` | the key is wrong, revoked or expired | replace it |
+| `FORBIDDEN` | the key may not do this, or may not be used from this server | edit it in the console |
+| `BAD_REQUEST` | that wasn't an IP address, or your plan has no batch calls | fix the call |
+
+The first three are what `e.retryable()` calls worth another try, and by default the client has already made two before you see one. The API's own words are in `e.getMessage()` and its status, where it answered at all, in `e.statusCode()`. [What a used-up quota looks like](https://docs.vpndetection.io/get-started/sdks?utm_source=readme&utm_medium=referral&utm_campaign=sdk-java#when-your-quota-is-used) and [what to do without an answer](https://docs.vpndetection.io/get-started/production?utm_source=readme&utm_medium=referral&utm_campaign=sdk-java), moment by moment, are in the docs. `CappedAnswerException`, for an answer marked as cut short, is a `QUOTA_EXCEEDED` that the same `catch` takes, though the API sends no such answer today.
+
+## Go back over yesterday's payments
+
+`lookupBatch` takes a list of any length and needs a paid plan. Give it more patience than the checkout has:
 
 ```java
-Entitlement acct = client.myEntitlement();
-System.out.println(acct.getPlan().getName());        // the plan's name, what to show (from 7.0.0)
-System.out.println(acct.getPlan().getKey());         // the plan's key, what to compare against
-System.out.println(acct.getUsage().getRequests());  // 580
-System.out.println(acct.getUsage().getWindowEnd()); // when the quota resets
-```
+List<String> addresses = Files.readAllLines(Path.of("payments.txt"));
+Map<String, BatchResult> answers = client.lookupBatch(addresses,
+        new BatchOptions().requestTimeout(Duration.ofSeconds(30)).retries(2));
 
-Usage counts against your organization's quota, from `getWindowStart()` to `getWindowEnd()`: the same number a lookup is gated on. `getHardLimit()` is where answers stop (on the free plan, the quota); `null` means never, the normal state of a paid plan with no overage cap, which is not the same as zero.
-
-From 7.0.0, show `getName()` and compare against `getKey()`: a plan's name can change, and its key never does.
-
-`myIpAsync()` and `myEntitlementAsync()` return a `CompletableFuture` of the same thing.
-
-### Batch lookup
-
-Look up as many addresses as you like in one call. Bogons and cached answers are handled locally, and everything else goes to the batch endpoint in chunks of up to 1000 addresses, in parallel. The batch endpoint needs a paid plan:
-
-```java
-var results = client.lookupBatch(List.of("45.83.91.1", "8.8.8.8", "1.1.1.1"));
-
-for (var entry : results.entrySet()) {
-    if (!entry.getValue().isSuccess()) {
-        System.err.println(entry.getKey() + ": " + entry.getValue().error().get().getMessage());
-        continue;
+answers.forEach((ip, answer) -> {
+    if (answer.isSuccess()) {
+        System.out.println(ip + "," + answer.orElseThrow().isVpn().orElse(false));
+    } else {
+        System.err.println(ip + " has no answer: " + answer.error().orElseThrow().kind());
     }
-    System.out.println(entry.getKey() + ": " + entry.getValue().orElseThrow().isVpn().orElse(false));
+});
+```
+
+The map keeps your order and holds each address once. An address that failed carries its own exception, so a typo on line 40 costs you line 40, and a quota that runs out halfway still leaves you everything answered before it. Underneath, the list goes out in pieces of 1,000 with eight in flight, which `.concurrency(4)` on the options lowers.
+
+## Tell Googlebot from someone claiming to be it
+
+Send the request's `User-Agent` along, and a plan that answers it says whether the address bears it out:
+
+```java
+Result caller = client.lookup(ip, new LookupOptions().userAgent(request.getHeader("User-Agent")));
+boolean realCrawler = caller.userAgent()
+        .filter(claim -> UserAgentVerdict.VerdictEnum.VERIFIED.equals(claim.getVerdict()))
+        .isPresent();
+```
+
+The other verdicts are `SPOOFED`, `UNVERIFIABLE` and `NOT_BOT`, and [the crawler guide](https://docs.vpndetection.io/guides/verify-crawlers?utm_source=readme&utm_medium=referral&utm_campaign=sdk-java) says what to do about each. The answer is kept for that address and that agent together, so each new agent is one more lookup. Send it only where crawlers matter. A batch takes a map of them by address, `new BatchOptions().userAgents(...)`.
+
+## What the client does without being asked
+
+| It | By default | On the builder |
+| --- | --- | --- |
+| remembers answers | an hour, for 10,000 addresses | `cacheTtl(Duration)`, `cacheSize(long)`, `cacheEnabled(false)` |
+| tries again after a failure that may pass | twice, spaced out, or when `Retry-After` says | `retries(int)` |
+| gives up on an attempt | after 30 seconds, reading the answer included | `requestTimeout(Duration)` |
+| answers private and reserved addresses itself | always, using no quota | nothing to set |
+
+`LookupOptions` and `BatchOptions` set the retries and the timeout for one call. `client.isBogon(ip)` is the private-address test alone, and `Bogon.isBogon(ip)` is the same without a client. If it is true of your visitors in production, you are looking up your own proxy.
+
+## See what is left of the quota
+
+```java
+Entitlement account = client.myEntitlement();
+EntitlementUsage usage = account.getUsage();
+System.out.printf("%s: %d of %d lookups used, resets %s%n",
+        account.getPlan().getName(), usage.getRequests(), usage.getQuota(), usage.getWindowEnd());
+```
+
+Lookups stop at `usage.getHardLimit()`, which is the quota itself on a free key, and `null` there means they don't stop. Show people `getPlan().getName()` and compare `getPlan().getKey()`, since a name can change and the key never does. The call is also a good smoke test for a new deployment: with the variable unset the client still builds, and this is what fails, as `UNAUTHORIZED`.
+
+`client.myIp()` looks up the address your server calls from, which is the one to enter when you [tie the key to your servers](https://docs.vpndetection.io/api/auth?utm_source=readme&utm_medium=referral&utm_campaign=sdk-java). Each call is a new lookup, since that answer is never kept.
+
+## Keep a database file fresh
+
+For a check with no network call, `client.database()` downloads the same data as files. Tor IP is open to every organization, so this runs with the key you have. Call it once a day:
+
+```java
+import io.vpndetection.DatabaseFormat;
+
+static boolean refresh(DatabaseApi databases, String id, Path file) throws Exception {
+    String published = databases.checksums(id, DatabaseFormat.MMDB).getSha256();
+    if (Files.exists(file) && sha256(file).equals(published)) {
+        return false;   // you have today's build
+    }
+    databases.download(id, DatabaseFormat.MMDB, file);
+    return true;
 }
-```
 
-Results are keyed by address, in the order you first listed each one, so duplicates in your list collapse into a single entry and one address failing never loses the rest: it carries its error as its value, with the status the API would have given that address on its own.
-
-How many chunks are in flight at once, how many times a failed chunk is retried, and how long each attempt may take are configurable per call:
-
-```java
-var results = client.lookupBatch(manyIps,
-        new BatchOptions().concurrency(4).retries(4).requestTimeout(Duration.ofSeconds(10)));
-```
-
-There are `CompletableFuture` variants of both, for when you would rather not block:
-
-```java
-client.lookupAsync("45.83.91.1").thenAccept(r -> System.out.println(r.isVpn().orElse(false)));
-client.lookupBatchAsync(manyIps).thenAccept(results -> System.out.println(results.size()));
-```
-
-### A visitor's user agent
-
-From 7.0.0, pass the `User-Agent` of the request you are deciding on, and on a plan that answers it, the answer says whose bot it names and whether this address bears that out, so a real crawler can be told from one forging its agent:
-
-```java
-Result result = client.lookup(ip, new LookupOptions().userAgent(request.getHeader("User-Agent")));
-if (result.userAgent().map(UserAgentVerdict::getVerdict).orElse(null) == UserAgentVerdict.VerdictEnum.VERIFIED) {
-    // Googlebot, from one of Google's own addresses.
+static String sha256(Path file) throws Exception {
+    MessageDigest digest = MessageDigest.getInstance("SHA-256");
+    try (InputStream in = Files.newInputStream(file)) {
+        in.transferTo(new DigestOutputStream(OutputStream.nullOutputStream(), digest));
+    }
+    return HexFormat.of().formatHex(digest.digest());
 }
 
-Map<String, BatchResult> results = client.lookupBatch(ips, new BatchOptions().userAgents(Map.of(
-        "66.249.66.1", "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)")));
+refresh(client.database(), "tor_ip_v1", Path.of("tor_ip_v1.mmdb"));
 ```
 
-The verdict is `VERIFIED`, `SPOOFED`, `UNVERIFIABLE` or `NOT_BOT`. `userAgent` works on `myIp` too, and on a batch it is every address's agent except one `userAgents` names. An empty agent sends none, and `userAgent()` is empty on a free key, which leaves it out, and for a private or reserved address. An answer for an address and an agent is cached apart from that address's plain answer.
+`download` streams into `tor_ip_v1.mmdb.part`, checks that all of it came, then moves it over the old file in one step, so whatever has that file open never reads half a build. The client's timeout doesn't apply to it, since a large file takes minutes. Import `DatabaseFormat` by its full name as above, since `io.vpndetection.model` has a class called the same.
 
-### Caching
+- `list()` names every database and what you hold of it: `getStanding()`, and the IDs to download in `getVersions()`. One you hold no license for is refused as `FORBIDDEN`, and you can [ask us to let you evaluate it](https://vpndetection.io/contact?purpose=evaluation&subject=Evaluation+license&utm_source=readme&utm_medium=referral&utm_campaign=sdk-java).
+- `downloadUrl` gives a link that expires, for another program to fetch, and `downloadBytes` keeps the whole file in memory, which suits the small ones alone.
+- `new DownloadOptions().build(...)` asks for the exact build a [webhook](https://docs.vpndetection.io/integrations/webhooks?utm_source=readme&utm_medium=referral&utm_campaign=sdk-java) told you about. A build is kept for seven days, and is a `BAD_REQUEST` after that.
 
-Answers are cached by default, so repeat lookups of the same address are free:
+The key needs the *Download databases* permission. [Fetching files](https://docs.vpndetection.io/integrations/database-api?utm_source=readme&utm_medium=referral&utm_campaign=sdk-java) covers the rest, and [the formats page](https://docs.vpndetection.io/database/formats?utm_source=readme&utm_medium=referral&utm_campaign=sdk-java) how to open one.
 
-```java
-VPNDetection client = VPNDetection.builder()
-        .apiKey(System.getenv("VPNDETECTION_API_KEY"))
-        .build();
+## For apps that sign people in
 
-Result result = client.lookup("45.83.91.1");
-System.out.println(result.isVpn().orElse(false));   // true, API request
-
-Result result2 = client.lookup("45.83.91.1");
-System.out.println(result2.isVpn().orElse(false));  // true, no API request, result was cached
-```
-
-You can change the default cache variables (max size, TTL, etc) on initialization, or even disable it:
-
-```java
-VPNDetection client = VPNDetection.builder()
-        .apiKey(System.getenv("VPNDETECTION_API_KEY"))
-        .cacheSize(50_000)
-        .cacheTtl(Duration.ofHours(6))
-        .build();
-
-VPNDetection clientNoCache = VPNDetection.builder()
-        .apiKey(System.getenv("VPNDETECTION_API_KEY"))
-        .cacheEnabled(false)
-        .build();
-```
-
-From 7.0.0, an answer whose `capReached()` is true (none is today) is cached for a minute at most, and each lookup it answers from the cache raises the `CappedAnswerException` again.
-
-### Private and reserved addresses
-
-Private, loopback, link-local, documentation and multicast addresses (and their IPv6 equivalents, including the 6to4 and Teredo ranges) can never be VPN or proxy infrastructure. The library answers them locally, so they cost no request and no quota:
-
-```java
-Result result = client.lookup("192.168.1.1");
-result.isBogon();   // true, answered locally with no request
-result.isVpn();     // Optional[false]
-```
-
-The check is available on the client, which is handy when your inputs are addresses anyway:
-
-```java
-client.isBogon("10.0.0.1");    // true
-client.isBogon("8.8.8.8");     // false
-```
-
-It is also available on its own, if you want it without a client:
-
-```java
-import static io.vpndetection.Bogon.isBogon;
-
-isBogon("10.0.0.1");    // true
-```
-
-### Errors
-
-Failures throw a `VPNDetectionException` carrying a `kind()` and a `retryable()` flag. It is unchecked, so it travels through a stream or a future without being wrapped first:
-
-```java
-import io.vpndetection.VPNDetectionException;
-
-try {
-    client.lookup("1.1.1.1");
-} catch (VPNDetectionException e) {
-    System.err.println(e.kind() + " " + e.retryable());
-}
-```
-
-`kind()` is one of `BAD_REQUEST`, `UNAUTHORIZED`, `FORBIDDEN`, `RATE_LIMITED`, `QUOTA_EXCEEDED`, `SERVER_ERROR` or `NETWORK`. `statusCode()` and `retryAfter()` are empty when the request produced no response or no `Retry-After`, and `result()` is empty unless the answer's `capReached()` was true, a `CappedAnswerException` (below).
-
-Note that `RATE_LIMITED` and `QUOTA_EXCEEDED` both arrive as HTTP 429 and are not the same thing. A rate limit is when the API faces extreme traffic bursts and so retrying later works; but a spent quota lasts until the quota resets (or, for a paid key's overage cap, until it is raised). The library retries rate limits for you, but not a spent quota: it is a 429 without `Retry-After`, sent once, and the error carries the API's message.
-
-### A capped answer raises
-
-The API answers a spent quota with a 429, raised as `QUOTA_EXCEEDED`. From 7.0.0, an answer whose `capReached()` is true (none is today) raises too, instead of returning, so an integration never runs on without the fields it was built on and nobody notices. The error is a `CappedAnswerException`, a `VPNDetectionException` of kind `QUOTA_EXCEEDED` with status 200 that is never retried, and it carries the answer as `result()`:
-
-```java
-try {
-    Result result = client.lookup("45.83.91.1");
-} catch (CappedAnswerException e) {
-    // e.kind() == ErrorKind.QUOTA_EXCEEDED, e.retryable() is false
-    Result answer = e.result().get();   // the answer it carried
-}
-```
-
-`myIp()` raises the same way, and so does each lookup of a cached answer of that kind. In a batch, the entry for such an address is that error as its value (`entry.error()`, or `orElseThrow()`), as a failing address's is, and the batch still returns; an address the API answers with a 429 carries its own `QUOTA_EXCEEDED` there too. A `catch (VPNDetectionException e)` still catches it, with the same kind, status and `result()`; any other `QUOTA_EXCEEDED`, a spent quota's 429, is a plain `VPNDetectionException` whose `result()` is empty. Catching the error is the one way to carry on: no option turns it off. A private address never carries the flag, so it never raises.
-
-### Timeouts
-
-Each attempt at an API call may take 30 seconds, response body included, before it fails as a retryable `NETWORK` error. Change it for the client, or for a single call:
-
-```java
-VPNDetection client = VPNDetection.builder()
-        .apiKey(System.getenv("VPNDETECTION_API_KEY"))
-        .requestTimeout(Duration.ofSeconds(5))
-        .build();
-
-Result result = client.lookup("45.83.91.1", new LookupOptions().requestTimeout(Duration.ofSeconds(2)));
-```
-
-The bound is per attempt, so a call that is retried can take longer in total. Database downloads are not bounded by it, since a large one can take minutes.
-
-### Database downloads
-
-If your key carries the `db.download` scope, the licensed databases are available through `client.database()`. A license covers a database family, and the IDs the transfers take come from its `getVersions()`. There are three ways to take one: to a file, as a time-limited link you transfer yourself, or as bytes.
-
-```java
-var databases = client.database().list();
-
-// Streamed straight to disk, so nothing bigger than a chunk is ever held in memory.
-long written = client.database().download(
-        "vpn_ip_extended_v1", DatabaseFormat.MMDB, Path.of("vpn_ip_extended_v1.mmdb"));
-String url = client.database().downloadUrl("vpn_ip_extended_v1", DatabaseFormat.MMDB);
-byte[] raw = client.database().downloadBytes("cdn_ip_v1", DatabaseFormat.CSVGZ);
-```
-
-`downloadBytes` holds the whole file in memory, and the catalog runs from `cdn_ip_v1` at 10 KB to `resproxy_ip_90d_v1` at 1.79 GB, so use `download` for anything you have not measured.
-
-From 6.12.0, each of the three takes a `DownloadOptions` naming the build a `database.updated` webhook names, so the file is the one whose `sha256` the webhook carries rather than whatever is live by the time you ask. Without it you get the live build. A build is kept 7 days, and one pruned since is a `BAD_REQUEST` with status 410:
-
-```java
-// dataset and build from a database.updated webhook's data
-client.database().download(dataset, DatabaseFormat.MMDB, Path.of(dataset + ".mmdb"),
-        new DownloadOptions().build(build));
-```
+`oauth()` lets the people who use your program sign in to VPNDetection themselves. None of its calls carries an API key, so a client made with `VPNDetection.create()` will do. The scopes and what a person sees are in [Keys and sign-in](https://docs.vpndetection.io/api/auth?utm_source=readme&utm_medium=referral&utm_campaign=sdk-java).
 
 ### Sign in with OAuth (device flow)
 
-A program running on the person's own machine can let them sign in with a browser and pick one of their API keys, instead of asking them to paste it:
+Your program prints a code, and its user types it into a page of ours, approves and picks one of their keys, so nobody pastes a key into a terminal. This flow takes a client we registered, as our own CLI is, so an app of yours uses the next one.
 
 ```java
-VPNDetection client = VPNDetection.builder()
-        .apiKey(System.getenv("VPNDETECTION_API_KEY"))
-        .build();
-
-DeviceAuthorization device = client.oauth().deviceAuthorization("your-client-id",
+OauthApi oauth = VPNDetection.create().oauth();
+DeviceAuthorization device = oauth.deviceAuthorization("your-client-id",
         new DeviceAuthorizationOptions().scope("account.read apikeys.read apikeys.reveal"));
 System.out.println("Open " + device.getVerificationUri() + " and enter " + device.getUserCode());
 
-TokenResponse token = client.oauth().pollDeviceToken("your-client-id", device);
+TokenResponse token = oauth.pollDeviceToken("your-client-id", device);   // returns once they approve
 if (token.getApikey() == null) {
-    throw new IllegalStateException("no API key came back: none was picked, or it cannot be shown again");
+    throw new IllegalStateException("signed in without a key: none was picked, or it can't be shown again");
 }
-VPNDetection keyed = VPNDetection.builder().apiKey(token.getApikey()).build();
+VPNDetection theirs = VPNDetection.builder().apiKey(token.getApikey()).build();
 ```
 
-A denied sign-in throws `OauthAccessDeniedException` and a code that ran out `OauthExpiredTokenException`. `client.oauth().revoke("your-client-id", token.getRefreshToken())` signs the machine out again. Only a client we registered, such as our CLI, can use the device flow: an app of your own signs people in with the authorization code flow below.
+`OauthAccessDeniedException` means they said no, and `OauthExpiredTokenException` that the code ran out first. `oauth.revoke("your-client-id", token.getRefreshToken())` signs the machine out.
 
 ### Sign in with OAuth (authorization code)
 
-An app that can take a browser redirect signs the person in there instead, with a PKCE pair made for that one sign-in:
+For an app a browser can come back to:
 
 ```java
-VPNDetection client = VPNDetection.builder()
-        .apiKey(System.getenv("VPNDETECTION_API_KEY"))
-        .build();
+OauthApi oauth = VPNDetection.create().oauth();
 String redirectUri = "http://127.0.0.1:8765/callback";
-Pkce pkce = client.oauth().createPkce();
+Pkce pkce = oauth.createPkce();   // a new pair for each sign-in
 
-String url = client.oauth().authorizationUrl("your-client-id", redirectUri, pkce.challenge(),
+String url = oauth.authorizationUrl("your-client-id", redirectUri, pkce.challenge(),
         new AuthorizationUrlOptions().scope("apikeys.use").state("your-state"));
-// Open url in the browser. Its redirect to redirectUri carries code and state.
-TokenResponse token = client.oauth().exchangeAuthorizationCode("your-client-id", code, pkce.verifier(), redirectUri);
+// Send the browser to url. It returns to redirectUri with a code and your state.
+TokenResponse token = oauth.exchangeAuthorizationCode("your-client-id", code, pkce.verifier(), redirectUri);
 ```
 
-Check that `state` came back as you sent it before you exchange `code`, which works once. The client ID can also be the https URL of a client metadata document your app serves, and such an app is never handed a key, so `token.getApikey()` stays null.
+Go on only if `state` came back as you sent it. A `code` is good for one exchange. Your client ID can be an https address, if your app serves a client metadata document there, or the ID you get by registering below.
+
+`token.getAccessToken()` opens our [MCP server](https://docs.vpndetection.io/integrations/mcp?utm_source=readme&utm_medium=referral&utm_campaign=sdk-java), where lookups run on the key its owner picked. Your app never holds that key: `token.getApikey()` stays `null`, and `lookup` can't use the token.
 
 ### Register a client
 
-An app with no client ID, and no client metadata document to use as one, registers itself, then signs in with the `client_id` it gets back as the client ID for `authorizationUrl` and `exchangeAuthorizationCode`:
+With nowhere to serve that document, let your app ask for an ID to use in the two calls above:
 
 ```java
-VPNDetection client = VPNDetection.builder()
-        .apiKey(System.getenv("VPNDETECTION_API_KEY"))
-        .build();
-ClientRegistration registration = client.oauth().register(List.of("http://127.0.0.1:8765/callback"),
-        new RegisterOptions().clientName("Your App"));
+ClientRegistration app = VPNDetection.create().oauth().register(
+        List.of("http://127.0.0.1:8765/callback"), new RegisterOptions().clientName("Your App"));
+String clientId = app.getClientId();
 ```
 
-Each redirect URI must be https on a public host name, or http on a loopback address, which then matches any port. Nothing is kept until a person approves the client, so an app with no client ID saved can simply register again.
+Each redirect has to be https on a public host, or plain http to the person's own machine, on whichever port is free. Nothing is stored until a person approves your app, so registering again does no harm.
 
-### Absent is not false
+## Constants that are not enums
 
-A free key leaves out `isHosting()`, `isCdn()` and the four proxy flags (from 7.0.0, `isBot()`, `bot()`, the seven network and service flags from `isCarrier()` to `isBittorrent()`, `company()`, `abuse()` and the location's finer fields too; from 7.1.0, `isIspproxy()` and `ispproxy()`), and of the detail behind each flag it answers only Tor's and relay's. From 7.0.0, `capReached()` is false on every answer the API serves; one that is true (none is today) raises instead of returning ("A capped answer raises"). Every member but `ip` is an `Optional`, where empty means "not in your plan" rather than "checked, and no". The one inside `asn()` is its type: `asn().get().getType()` is null on an answer without it (from 7.0.0).
-
-From 7.0.0, `isVpn()` is an `Optional<Boolean>` too: empty means "not in this answer", never "not a VPN" (`result.raw().getIsVpn()` is null). A `blockCondition` on `is_vpn` is reported as a plan gap against an answer that leaves it out, as for any member.
-
-```java
-result.isHosting().orElse(false);   // when you only want the flag
-result.isHosting().isEmpty();       // on a free key: not in your plan
-result.isVpn().orElse(false);        // when you only want the flag (an Optional from 7.0.0)
-result.capReached().orElse(false);   // false on every answer a call returns, since one that is true raises (from 7.0.0)
-result.isBot().orElse(false);        // an automated client uses the address, on a plan that answers it (from 7.0.0)
-result.bot().map(BotDetail::getVerified).orElse(false); // its operator vouches for it, on a plan that answers it (from 7.0.0)
-```
-
-### A value the API adds
-
-From 7.0.0, a plan's tier, a database's standing and license type, a format and a download's outcome are each a class with a constant per value this release knows. A value the API adds later reads as itself rather than failing the call, so compare with `equals` and keep a fallback:
-
-```java
-if (Standing.LICENSED.equals(database.getStanding())) { /* download it */ }
-database.getStanding().getValue();  // "licensed", as the API spells it
-database.getStanding().isKnown();   // false for a value added after this release
-Standing.known();                   // every value this release knows
-```
-
-A known value is its constant, so `==` against one still holds, but a `switch` on these no longer compiles.
+`Standing`, a user agent's `VerdictEnum`, a plan's `TierEnum` and a few more are classes with a constant for each value, so one the API gains later still reaches your code, where an enum would fail the whole call. Compare them with `equals`, keep a default branch, and expect `switch` not to compile. `getValue()` is the API's own spelling, and `isKnown()` is false for a value newer than your version of the library.
 
 ## Other Libraries
 
