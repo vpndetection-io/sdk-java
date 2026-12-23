@@ -8,6 +8,8 @@ import com.github.benmanes.caffeine.cache.Ticker;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
+import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -57,6 +59,27 @@ class CrawlerAgentsTest {
         assertEquals(crawler(1), agents.claim(IP, crawler(1)).agent());
         pass(now, Duration.ofMinutes(1));
         assertEquals(crawler(5), agents.claim(IP, crawler(5)).agent());
+    }
+
+    // A selector can answer whatever a visitor writes into a header, so only a public address is
+    // remembered, under one text.
+    @Test
+    void onlyAPublicAddressIsRemembered() {
+        CrawlerAgents agents = new CrawlerAgents();
+        String long8k = "z".repeat(8192);
+        for (String ip : List.of(long8k, "9.9.9.9 " + long8k, "2606:4700:4700::1111%" + long8k,
+                "fe80::1%" + long8k, "2606:4700:4700::1111%eth0", "::ffff:8.8.8.8%eth0", "10.0.0.1",
+                "127.0.0.1", "::1", "fd00::7", "::ffff:10.0.0.1", "example.com", "9.9.9.9:443", "1.2.3",
+                "[2606:4700:4700::1111]", "2606:4700:4700::1111/64", "2606:4700:4700:1:2:3:4::5", "")) {
+            assertNull(agents.claim(ip, crawler(1)), ip);
+        }
+        assertEquals(Set.of(), agents.seen.asMap().keySet());
+
+        for (String ip : List.of("2606:4700:4700::1111", "2606:4700:4700:0:0:0:0:1111", "8.8.8.8",
+                "008.008.008.008", "::ffff:8.8.8.8", "0:0:0:0:0:ffff:808:808")) {
+            assertNotNull(agents.claim(ip, crawler(1)), ip);
+        }
+        assertEquals(Set.of("2606:4700:4700::1111", "8.8.8.8"), agents.seen.asMap().keySet());
     }
 
     @Test

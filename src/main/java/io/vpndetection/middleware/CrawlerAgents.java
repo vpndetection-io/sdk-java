@@ -4,9 +4,8 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Expiry;
 import com.github.benmanes.caffeine.cache.Ticker;
+import io.vpndetection.Bogon;
 
-import java.net.InetAddress;
-import java.net.UnknownHostException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,7 +27,8 @@ final class CrawlerAgents {
     /** What a request's agent comes to: the agent the lookup sends, null past the address's bound. */
     record Claim(String agent) {}
 
-    private final Cache<String, List<String>> seen;
+    // Package-visible for the tests, which read what is remembered.
+    final Cache<String, List<String>> seen;
 
     CrawlerAgents() {
         this(Ticker.systemTicker());
@@ -43,13 +43,22 @@ final class CrawlerAgents {
                 .build();
     }
 
-    /** This request's claim, or null when its header names no crawler: that one sends no agent. */
+    /**
+     * This request's claim, or null when it sends no agent and nothing is remembered: its header
+     * names no crawler, or its address is not a public one.
+     */
     Claim claim(String ip, String header) {
         if (header == null || header.isEmpty() || !Core.namesCrawler(header)) {
             return null;
         }
+        // A selector can answer whatever a visitor writes into a header, and each text would be kept
+        // whole. None needs a record: a bogon is answered locally, and any other text is refused.
+        String address = Bogon.publicAddress(ip);
+        if (address == null) {
+            return null;
+        }
         Claim[] claim = new Claim[1];
-        seen.asMap().compute(addressOf(ip), (key, known) -> {
+        seen.asMap().compute(address, (key, known) -> {
             if (known == null) {
                 claim[0] = new Claim(header);
                 return List.of(header);
@@ -68,27 +77,6 @@ final class CrawlerAgents {
             return List.copyOf(grown);
         });
         return claim[0];
-    }
-
-    // One address under every spelling: an IPv6 literal by the address it parses to (an IPv4-mapped
-    // one as the IPv4 it carries), any other string as given. Only a literal reaches the parser, so
-    // nothing is looked up by name.
-    private static String addressOf(String ip) {
-        if (ip.indexOf(':') < 0 || ip.charAt(0) == '.'
-                || !ip.chars().allMatch(CrawlerAgents::isLiteralChar)) {
-            return ip;
-        }
-        try {
-            return InetAddress.getByName(ip).getHostAddress();
-        } catch (UnknownHostException e) {
-            return ip;
-        }
-    }
-
-    // ASCII only: Character.digit also reads another script's digits and fullwidth letters.
-    private static boolean isLiteralChar(int c) {
-        return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
-                || c == ':' || c == '.';
     }
 
     private static int weight(List<String> known) {

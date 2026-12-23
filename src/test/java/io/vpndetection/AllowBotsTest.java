@@ -238,6 +238,37 @@ class AllowBotsTest {
         assertEquals(crawler(5), sentAgent(http, http.calls.size() - 1));
     }
 
+    // A zone is free text, so a selector reading a header can be handed one address under a new text
+    // on every request. Each zone here starts with hex, which the stub's second decoding needs.
+    @Test
+    void aNewZoneBuysAnAddressNoFreshFourAgents() {
+        StubHttpClient http = anyOrigin("verified", null);
+        Core<Req> core = refusingBots(http);
+        String address = "2606:4700:4700::1111";
+        for (int n = 1; n <= 4; n++) {
+            assertFalse(core.evaluate(new Req(address, crawler(n))).isBlocked(), "agent " + n);
+        }
+        for (int n = 5; n <= 8; n++) {
+            assertTrue(core.evaluate(new Req(address + "%de" + n, crawler(n))).isBlocked(), "agent " + n);
+        }
+        assertEquals(Arrays.asList(crawler(1), crawler(2), crawler(3), crawler(4), null, null, null, null),
+                agents(http));
+    }
+
+    @Test
+    void textThatIsNoAddressSendsNoAgentAndFailsAsItDid() {
+        String text = "9.9.9.9 " + "z".repeat(8192);
+        for (boolean failClosed : new boolean[] {false, true}) {
+            StubHttpClient http = StubHttpClient.of(Map.of());
+            Core<Req> core = core(http, new Options<Req>().allowBots(true).failClosed(failClosed)
+                    .blockCondition(Map.of("is_bot", true)));
+            Lookup lookup = core.evaluate(new Req(text, GOOGLEBOT));
+            assertEquals(ErrorKind.BAD_REQUEST, lookup.error().orElseThrow().kind());
+            assertEquals(failClosed, lookup.isBlocked());
+            assertEquals(Arrays.asList((String) null), agents(http));
+        }
+    }
+
     @Test
     void pastTheBoundAnAddressItsOperatorVouchesForStillPasses() {
         StubHttpClient http = anyOrigin("verified", "{\"verified\": true}");

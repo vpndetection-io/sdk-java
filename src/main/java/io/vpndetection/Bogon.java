@@ -38,6 +38,26 @@ public final class Bogon {
         return a != null && contains(V4, a);
     }
 
+    /**
+     * For {@code io.vpndetection.middleware}, and no part of this library's API: the text a public
+     * address is remembered under, the one the client looks it up as, and null for a bogon, a zoned
+     * address and any other string.
+     *
+     * @hidden
+     */
+    public static String publicAddress(String ip) {
+        String carried = unmapped(ip);
+        if (carried == null || isBogon(carried)) {
+            return null;
+        }
+        if (carried.indexOf(':') >= 0) {
+            return isV6(carried) ? canonical(carried) : null;
+        }
+        // Written out again from its value, so leading zeros do not make it another address.
+        BigInteger a = parseV4(carried);
+        return a == null ? null : dotted(a.intValue());
+    }
+
     // An IPv6 address's zone (RFC 4007), the "%eth0" of "fe80::1%eth0", names an interface on this
     // host and is no part of the address. Cut off the text: InetAddress would look the interface up.
     private static String withoutZone(String ip) {
@@ -62,7 +82,10 @@ public final class Bogon {
         if (a == null || !a.shiftRight(32).equals(MAPPED_PREFIX)) {
             return ip;
         }
-        int v4 = a.intValue();
+        return dotted(a.intValue());
+    }
+
+    private static String dotted(int v4) {
         return (v4 >>> 24) + "." + ((v4 >>> 16) & 0xff) + "." + ((v4 >>> 8) & 0xff) + "." + (v4 & 0xff);
     }
 
@@ -75,14 +98,10 @@ public final class Bogon {
      * which {@code InetAddress.getHostAddress} never writes.
      */
     static String canonical(String ip) {
-        if (ip == null || ip.indexOf(':') < 0) {
+        if (ip == null || ip.indexOf(':') < 0 || !isV6(ip)) {
             return ip;
         }
         BigInteger a = parseV6(ip);
-        // parseV6 also reads a "::" that stands for no group, which no address spells.
-        if (a == null || (ip.contains("::") && groupsSpelled(ip) > 7)) {
-            return ip;
-        }
         int[] group = new int[8];
         for (int i = 0; i < 8; i++) {
             group[i] = a.shiftRight(16 * (7 - i)).intValue() & 0xffff;
@@ -116,6 +135,11 @@ public final class Bogon {
             out.append(Integer.toHexString(group[i]));
         }
         return out.toString();
+    }
+
+    // parseV6 also reads a "::" that stands for no group, which no address spells.
+    private static boolean isV6(String ip) {
+        return parseV6(ip) != null && !(ip.contains("::") && groupsSpelled(ip) > 7);
     }
 
     // The groups a text writes out, a trailing IPv4 address being two.
