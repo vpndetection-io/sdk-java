@@ -102,7 +102,7 @@ Virtual threads suit it. `lookup` blocks, and a thousand threads asking about on
 
 An outbound proxy or a private certificate goes in as your own `HttpClient`, with `.httpClient(...)`. Leave its redirects off, which is the JDK's default, or the database downloads fail.
 
-In Spring Boot, take the [starter](https://docs.vpndetection.io/integrations/spring-boot?utm_source=readme&utm_medium=referral&utm_campaign=sdk-java) instead: it looks each request up before your controller runs.
+In Spring Boot, take the [starter](https://docs.vpndetection.io/sdks/spring-boot?utm_source=readme&utm_medium=referral&utm_campaign=sdk-java) instead: it looks each request up before your controller runs.
 
 ## When no answer comes
 
