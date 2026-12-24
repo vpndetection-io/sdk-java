@@ -145,6 +145,35 @@ final class UnreadableAnswerTest {
     }
 
     /**
+     * The spec requires neither {@code is_vpn} nor the AS's {@code type}, which a plan leaves out, and
+     * allows a null in neither: absent reads as null, and a null sent is no answer.
+     */
+    @Test
+    void aNullWhereAPlanLeavesAMemberOutIsARetriedServerError() throws IOException {
+        for (List<String> each : List.of(List.of("8.8.8.8", "", "is_vpn"), List.of("8.8.8.8", "/asn", "type"),
+                List.of("myip", "", "is_vpn"))) {
+            ObjectNode body = (ObjectNode) MAPPER.readTree(WHOLE.get(each.get(0)));
+            ((ObjectNode) body.at(each.get(1))).putNull(each.get(2));
+            assertRetriedServerError(each.get(0), MAPPER.writeValueAsString(body),
+                    each.get(0) + " " + each.get(2) + " null");
+            ((ObjectNode) body.at(each.get(1))).remove(each.get(2));
+            StubHttpClient http = StubHttpClient.of(
+                    Map.of(each.get(0), StubHttpClient.Route.ok(MAPPER.writeValueAsString(body))));
+            try (VPNDetection client = clientOn(http).retries(1).build()) {
+                call(client, each.get(0));
+            }
+            assertEquals(1, http.calls.size(), each.get(0) + " without " + each.get(2) + " is an answer");
+        }
+        String nulled = "{\"ip\": \"8.8.8.8\", \"is_vpn\": null}";
+        String batch = "{\"results\": {\"8.8.8.8\": " + nulled + "}, \"errors\": {}}";
+        StubHttpClient http = StubHttpClient.of(Map.of()).answeringBatchWith(StubHttpClient.Route.ok(batch));
+        try (VPNDetection client = clientOn(http).retries(1).build()) {
+            VPNDetectionException err = client.lookupBatch(List.of("8.8.8.8")).get("8.8.8.8").error().orElseThrow();
+            assertEquals(ErrorKind.SERVER_ERROR, err.kind());
+        }
+    }
+
+    /**
      * A member of the wrong type, nested or a numeric string where a number is due, is no answer
      * either: Jackson's own coercions read {@code "3"} as 3 and {@code 3} as "3".
      */

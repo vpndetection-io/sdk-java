@@ -102,6 +102,13 @@ final class RequiredMembers extends BeanDeserializerModifier {
             Map.entry(DbChecksums.class, List.of("md5", "sha1", "sha256", "sha512")),
             Map.entry(Download.class, List.of("dataset_id", "format", "outcome", "sample", "open", "created")));
 
+    /**
+     * The members a plan leaves out, which the spec neither requires nor allows a null in, by model: left
+     * out, one reads as null, and a null sent is no answer.
+     */
+    static final Map<Class<?>, List<String>> NOT_NULL =
+            Map.of(LookupResponse.class, List.of("is_vpn"), Asn.class, List.of("type"));
+
     /** The members whose entries the spec types as objects, by model, which no generated type checks. */
     static final Map<Class<?>, String> OBJECT_ROWS = Map.of(DatabaseMetadata.class, "sample");
 
@@ -153,8 +160,8 @@ final class RequiredMembers extends BeanDeserializerModifier {
                 lists.add(property.getName());
             }
         }
-        return new Requiring(deserializer, MEMBERS.getOrDefault(model, List.of()), Set.copyOf(lists),
-                Set.copyOf(maps), OBJECT_ROWS.get(model));
+        return new Requiring(deserializer, MEMBERS.getOrDefault(model, List.of()),
+                NOT_NULL.getOrDefault(model, List.of()), Set.copyOf(lists), Set.copyOf(maps), OBJECT_ROWS.get(model));
     }
 
     /**
@@ -172,14 +179,16 @@ final class RequiredMembers extends BeanDeserializerModifier {
 
     private static final class Requiring extends DelegatingDeserializer {
         private final List<String> members;
+        private final List<String> notNull;
         private final Set<String> lists;
         private final Set<String> maps;
         private final String objectRows;
 
-        Requiring(JsonDeserializer<?> delegate, List<String> members, Set<String> lists, Set<String> maps,
-                String objectRows) {
+        Requiring(JsonDeserializer<?> delegate, List<String> members, List<String> notNull, Set<String> lists,
+                Set<String> maps, String objectRows) {
             super(delegate);
             this.members = members;
+            this.notNull = notNull;
             this.lists = lists;
             this.maps = maps;
             this.objectRows = objectRows;
@@ -187,7 +196,7 @@ final class RequiredMembers extends BeanDeserializerModifier {
 
         @Override
         protected JsonDeserializer<?> newDelegatingInstance(JsonDeserializer<?> delegate) {
-            return new Requiring(delegate, members, lists, maps, objectRows);
+            return new Requiring(delegate, members, notNull, lists, maps, objectRows);
         }
 
         @Override
@@ -200,6 +209,11 @@ final class RequiredMembers extends BeanDeserializerModifier {
                 JsonNode value = tree.get(member);
                 if (value == null || value.isNull()) {
                     return context.reportInputMismatch(this, "the answer has no %s", member);
+                }
+            }
+            for (String member : notNull) {
+                if (tree.path(member).isNull()) {
+                    return context.reportInputMismatch(this, "the answer's %s is null", member);
                 }
             }
             for (Map.Entry<String, JsonNode> member : tree.properties()) {
