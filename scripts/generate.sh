@@ -19,18 +19,19 @@ cd "$(dirname "$0")/.."
 GENERATOR_IMAGE="${GENERATOR_IMAGE:-openapitools/openapi-generator-cli:v7.25.0}"
 
 # openApiNullable=false keeps org.openapitools:jackson-databind-nullable off a
-# consumer's classpath. It only affects the two `nullable: true` dataset fields,
-# where null and absent mean the same thing; it does NOT touch the tier-gated
-# lookup members, which are optional rather than nullable and stay boxed.
+# consumer's classpath. It only affects the spec's `nullable: true` members, none
+# of them a lookup's, where null and absent mean the same thing; it does NOT touch
+# the tier-gated lookup members, which are optional rather than nullable and stay
+# boxed.
 PROPS="groupId=io.vpndetection,artifactId=vpndetection"
 PROPS="${PROPS},invokerPackage=io.vpndetection.internal"
 PROPS="${PROPS},apiPackage=io.vpndetection.api"
 PROPS="${PROPS},modelPackage=io.vpndetection.model"
 PROPS="${PROPS},hideGenerationTimestamp=true,openApiNullable=false"
 
-# The four wrapper schemas are inline in the spec, so the generator names them after
-# the operation and status code (DatabaseChecksum200ResponseChecksums). One of them is
-# public API here. --model-name-mappings does NOT reach an inline schema; only
+# The three wrapper schemas are inline in the spec, so the generator names them after
+# the operation and status code (DatabaseChecksum200Response).
+# --model-name-mappings does NOT reach an inline schema; only
 # --inline-schema-name-mappings does, keyed by the generator's own placeholder name.
 # The generated wire classes are named from the TAG, so the Database tag would
 # take `DatabaseApi` - the name the hand-written accessor wants, since
