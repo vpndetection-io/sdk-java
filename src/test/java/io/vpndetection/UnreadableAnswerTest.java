@@ -208,6 +208,31 @@ final class UnreadableAnswerTest {
     }
 
     /**
+     * Jackson stops after the first value, so an answer followed by anything but whitespace read as
+     * that answer. A batch chunk followed by anything fails whole.
+     */
+    @Test
+    void anAnswerWithAnythingAfterItIsARetriedServerError() {
+        for (String path : WHOLE.keySet()) {
+            for (String tail : List.of("x", "{}", "]")) {
+                assertRetriedServerError(path, WHOLE.get(path) + tail, path + " followed by '" + tail + "'");
+            }
+            StubHttpClient http = StubHttpClient.of(Map.of(path, StubHttpClient.Route.ok(WHOLE.get(path) + " \r\n")));
+            try (VPNDetection client = clientOn(http).retries(1).build()) {
+                call(client, path);
+            }
+            assertEquals(1, http.calls.size(), path + " followed by whitespace is the answer");
+        }
+        String chunk = "{\"results\": {\"8.8.8.8\": " + WHOLE.get("8.8.8.8") + "}, \"errors\": {}}x";
+        StubHttpClient http = StubHttpClient.of(Map.of()).answeringBatchWith(StubHttpClient.Route.ok(chunk));
+        try (VPNDetection client = clientOn(http).retries(1).build()) {
+            VPNDetectionException err = client.lookupBatch(List.of("8.8.8.8")).get("8.8.8.8").error().orElseThrow();
+            assertEquals(ErrorKind.SERVER_ERROR, err.kind());
+            assertEquals(2, http.calls.size(), "retried");
+        }
+    }
+
+    /**
      * A null inside a list or map, a vocabulary that is no string and a sample row that is no object,
      * each in an otherwise whole answer. Through 6.9.1 each came back as an answer, a
      * {@code license_type} outside its enum as null, which reads as no license at all; from 7.0.0 a

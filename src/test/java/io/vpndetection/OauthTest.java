@@ -212,6 +212,17 @@ class OauthTest {
     }
 
     @Test
+    void anAnswerWithAnythingAfterItIsNoAnswer() {
+        String whole = new String(success("metadata").body(), StandardCharsets.UTF_8);
+        OauthStub http = OauthStub.answering(Answer.of(200, whole + "x"));
+        try (VPNDetection client = clientOn(http).retries(0).build()) {
+            VPNDetectionException e = assertThrows(VPNDetectionException.class, () -> client.oauth().metadata());
+            assertEquals(ErrorKind.SERVER_ERROR, e.kind());
+            assertEquals(200, e.statusCode().orElseThrow());
+        }
+    }
+
+    @Test
     void aRefusalIsAnOauthErrorOnlyWhenA4xxNamesOne() {
         for (JsonNode c : oauth.get("errors").get("cases")) {
             String name = c.get("name").asText();
