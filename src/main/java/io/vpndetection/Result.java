@@ -35,7 +35,7 @@ import java.util.Optional;
  * for the common case where you only care whether the address is flagged.
  *
  * <p>A detail object that is present but empty ({@link #web()}'s empty list) means the flag above
- * it is false. A populated one always carries every one of its keys.
+ * it is false. A populated one carries every key your plan answers.
  */
 public final class Result {
     private final LookupResponse raw;

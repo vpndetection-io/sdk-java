@@ -26,10 +26,11 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * The licensed dataset downloads, reached through {@link VPNDetection#database()}.
+ * The database downloads, reached through {@link VPNDetection#database()}.
  *
- * <p>Access is granted by contract rather than self-serve, so every method here answers
- * {@link ErrorKind#UNAUTHORIZED} for a key without the {@code db.download} scope.
+ * <p>Every organization can download Tor IP, Relay IP and Relay Provider from the start, and the
+ * others need a license. Every method here answers {@link ErrorKind#UNAUTHORIZED} for a key without
+ * the {@code db.download} scope.
  */
 public final class DatabaseApi {
     // A byte[] cannot be longer than this, so a dataset past it is read in growing chunks and
@@ -49,7 +50,8 @@ public final class DatabaseApi {
     }
 
     /**
-     * The dataset families your organization is licensed to download.
+     * Every database family, licensed or not: {@link Database#getStanding()} says which your
+     * organization is licensed for.
      *
      * <p>A license covers a family, while a download names one of its versions, so the IDs the
      * other methods here take come from {@link Database#getVersions()} rather than from the
@@ -184,10 +186,9 @@ public final class DatabaseApi {
     /**
      * Download one dataset file and hand back its bytes.
      *
-     * <p><b>This holds the entire file in memory</b>, and the catalog spans five orders of
-     * magnitude, from {@code cdn_ip_v1} at 10 KB to {@code resproxy_ip_90d_v1} at 1.79 GB. Reach
-     * for it at the small end, where the bytes go straight into a parser, and use
-     * {@link #download(String, DatabaseFormat, Path)} for anything you have not measured.
+     * <p><b>This holds the entire file in memory</b>, and a database can run to gigabytes. Check its
+     * size with {@link #metadata} first, and use {@link #download(String, DatabaseFormat, Path)} for
+     * anything large.
      */
     public byte[] downloadBytes(String id, DatabaseFormat format) {
         return downloadBytes(id, format, new DownloadOptions());

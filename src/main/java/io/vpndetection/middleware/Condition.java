@@ -17,10 +17,20 @@ import java.util.Set;
  * uses, so what you write here reads like what you get back:
  *
  * <pre>{@code
- * Map.of("is_vpn", true)
+ * Map.of("is_tor", true)
  * Map.of("is_vpn", true, "vpn", Map.of("provider", "nordvpn"))
- * Map.of("is_resproxy", true, "resproxy", Map.of("hits", Bound.gte(5)))
- * Map.of("vpn", Map.of("confidence", List.of("high", "medium")))
+ * Map.of("dcproxy", Map.of("hits", Bound.gte(5)))
+ * Map.of("asn", Map.of("type", List.of("hosting", "business")))
+ * }</pre>
+ *
+ * <p>A rule on residential proxies or hosting also refuses people on iCloud Private Relay, Apple's
+ * service for iPhone and Mac users, whose addresses are often seen as both. To act on either, decide
+ * in your own code and check {@link Result#isRelay()} first:
+ *
+ * <pre>{@code
+ * if (!result.isRelay().orElse(false) && result.isHosting().orElse(false)) {
+ *     // your own step: a challenge, a second look, a refusal
+ * }
  * }</pre>
  *
  * <p>A value may be a scalar (equality, strings without regard to case), a {@link Collection}
