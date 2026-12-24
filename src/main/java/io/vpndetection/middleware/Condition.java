@@ -47,25 +47,17 @@ public final class Condition {
     }
 
     /**
-     * The members inside an object every plan answers that a plan may leave out, by the object's
-     * name: the AS's {@code type}, a paid plan's, which the free plan's {@code asn} lacks. The answer
-     * reads one as null, and a lookup refuses a {@code null} sent on the wire, so null here is a
-     * member the wire left out.
-     */
-    private static final Map<String, Set<String>> PLAN_MEMBERS = Map.of("asn", Set.of("type"));
-
-    /**
      * The members a condition names that this answer did not carry: a top-level member by its name
-     * ({@code is_hosting} among them, for a free key's answer), and a member
-     * inside {@code asn} that the free plan leaves out by its path ({@code asn.type}).
+     * ({@code is_hosting} among them, for a free key's answer), and a member inside an object by its
+     * path ({@code location.city}, {@code vpn.confidence}).
      *
      * <p>A field your plan does not include is absent rather than false, so a condition naming one
-     * can never match and the block would silently never fire. Gating is per top-level member,
-     * which is why only the first path segment is checked: a detail object present but empty is a
-     * real answer meaning the flag is false, not a plan gap. The exception is the few members a
-     * plan may leave out of an object every plan answers ({@link #PLAN_MEMBERS}), named by path. A
-     * number, a string or a flag holds no members, so a nested condition inside one can never match,
-     * and each of its terms is reported by its path too.
+     * can never match and the block would silently never fire. An empty object is a real answer,
+     * meaning the flag above it is false, so nothing inside one is reported: {@code vpn} present but
+     * {@code {}} is not a plan gap. A populated object carries every member the plan includes, so a
+     * member missing there is one. A number, a string or a flag holds no members, so a nested
+     * condition inside one can never match, and each of its terms is reported by its path too. A
+     * list's elements differ, so nothing inside one is reported.
      *
      * <p>A bogon's answer reports nothing missing: it is synthesized in the widest shape, so every
      * member is present but a user agent's verdict, which the API answers for a bogon and the client
@@ -79,60 +71,44 @@ public final class Condition {
         List<String> missing = new ArrayList<>();
         for (Map<String, Object> one : conditions) {
             for (Map.Entry<String, Object> entry : one.entrySet()) {
-                if (constraintCount(entry.getValue()) == 0 || missing.contains(entry.getKey())) {
-                    continue;
-                }
-                if (!served.containsKey(entry.getKey())) {
-                    missing.add(entry.getKey());
-                    continue;
-                }
-                for (String member : PLAN_MEMBERS.getOrDefault(entry.getKey(), Set.of())) {
-                    String path = entry.getKey() + "." + member;
-                    if (!missing.contains(path) && names(entry.getValue(), member)
-                            && served.get(entry.getKey()) instanceof Map<?, ?> object
-                            && object.get(member) == null) {
-                        missing.add(path);
-                    }
-                }
-                collectInsideScalars(entry.getValue(), served.get(entry.getKey()), entry.getKey(), missing);
+                collectMissing(entry.getValue(), served.get(entry.getKey()), entry.getKey(), missing);
             }
         }
         return missing;
     }
 
-    // Each term of a nested condition written inside a number, a string or a flag, by its path. An
-    // object is descended for the members it holds; one it lacks is no plan gap, and a list's
-    // elements differ, so neither is reported.
-    private static void collectInsideScalars(Object want, Object got, String path, List<String> missing) {
-        if (!(want instanceof Map<?, ?> nested) || got == null || got instanceof List<?>) {
+    // `got` is the answer's member at `path`, null when it did not carry one. Each alternative of an
+    // any-of is walked, since any of them may name a member the others do not.
+    private static void collectMissing(Object want, Object got, String path, List<String> missing) {
+        if (constraintCount(want) == 0) {
             return;
         }
+        if (got == null) {
+            if (!missing.contains(path)) {
+                missing.add(path);
+            }
+            return;
+        }
+        if (want instanceof Collection<?> anyOf) {
+            for (Object entry : anyOf) {
+                collectMissing(entry, got, path, missing);
+            }
+            return;
+        }
+        if (!(want instanceof Map<?, ?> nested) || got instanceof List<?> || isEmpty(got)) {
+            return;
+        }
+        Map<?, ?> members = got instanceof Map<?, ?> object ? object : Map.of();
         for (Map.Entry<?, ?> entry : nested.entrySet()) {
-            String inside = path + "." + entry.getKey();
-            if (constraintCount(entry.getValue()) == 0) {
-                continue;
-            }
-            if (got instanceof Map<?, ?> object) {
-                collectInsideScalars(entry.getValue(), object.get(entry.getKey()), inside, missing);
-            } else if (!missing.contains(inside)) {
-                missing.add(inside);
-            }
+            collectMissing(entry.getValue(), members.get(entry.getKey()), path + "." + entry.getKey(), missing);
         }
     }
 
-    // Whether a nested condition constrains `member`, directly or inside an any-of.
-    private static boolean names(Object condition, String member) {
-        if (condition instanceof Map<?, ?> map) {
-            return constraintCount(map.get(member)) > 0;
-        }
-        if (condition instanceof Collection<?> anyOf) {
-            for (Object entry : anyOf) {
-                if (names(entry, member)) {
-                    return true;
-                }
-            }
-        }
-        return false;
+    // The generator starts a model's list empty, so a detail object served as {} comes back holding
+    // one: an object is empty when it holds nothing else.
+    private static boolean isEmpty(Object got) {
+        return got instanceof Map<?, ?> object && object.values().stream()
+                .allMatch(value -> value instanceof List<?> list && list.isEmpty());
     }
 
     /**

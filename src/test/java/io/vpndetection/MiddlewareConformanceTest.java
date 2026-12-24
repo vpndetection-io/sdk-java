@@ -13,6 +13,7 @@ import io.vpndetection.middleware.RequestView;
 import io.vpndetection.middleware.Selectors;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 
 import java.io.IOException;
 import java.net.URI;
@@ -27,6 +28,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -55,21 +57,38 @@ class MiddlewareConformanceTest {
 
     @Test
     void corpusConditions() throws IOException {
+        List<Executable> cases = new ArrayList<>();
         for (JsonNode c : middleware.get("conditions")) {
             String why = c.get("name").asText() + ": " + c.get("why").asText();
             Result result = resultFor(c);
             List<Map<String, Object>> conditions = toConditions(c.get("condition"));
 
-            assertEquals(c.get("expect").get("blocked").asBoolean(),
-                    Condition.matches(conditions, result), why);
+            cases.add(() -> assertEquals(c.get("expect").get("blocked").asBoolean(),
+                    Condition.matches(conditions, result), why));
 
             List<String> missing = new ArrayList<>(Condition.missingMembers(conditions, result));
             List<String> want = new ArrayList<>();
             c.get("expect").get("missing").forEach(n -> want.add(n.asText()));
             Collections.sort(missing);
             Collections.sort(want);
-            assertEquals(want, missing, why);
+            cases.add(() -> assertEquals(want, missing, why));
         }
+        assertAll(cases);
+    }
+
+    // Each alternative of an any-of is walked, and a detail object served as {} comes back holding an
+    // empty list, which is still a false flag's: nothing inside it is missing.
+    @Test
+    void aPlanGapIsFoundInAnyAlternativeAndNeverInsideAnEmptyObject() throws IOException {
+        Result free = resultFor(MAPPER.createObjectNode().set("body", answer("free-location-asn")));
+        assertEquals(List.of("asn.type", "location.city"), Condition.missingMembers(toConditions(MAPPER.readTree(
+                "{\"asn\": [{\"asn\": 9009}, {\"type\": \"hosting\"}], \"location\": {\"city\": \"Vienna\"}}")),
+                free));
+
+        Result nothingFound = resultFor(MAPPER.createObjectNode().set("body", answer("max-nothing-found")));
+        assertEquals(List.of(), Condition.missingMembers(toConditions(MAPPER.readTree(
+                "{\"pubproxy\": {\"provider\": \"x\"}, \"vpn\": {\"confidence\": \"high\"}}")),
+                nothingFound));
     }
 
     // A condition is written in the shape of a result, so it reaches every member an answer serves:
@@ -353,8 +372,8 @@ class MiddlewareConformanceTest {
     }
 
     // A number, a string or a flag holds no members, so a nested condition inside one can never match:
-    // its terms are reported by their paths, as a member the plan does not serve is. A member a detail
-    // object lacks is none of these, and stays unreported.
+    // its terms are reported by their paths, as a member the plan does not serve is. So is a member a
+    // populated object lacks.
     @Test
     void aNestedConditionInsideAScalarMemberIsReportedByItsPath() throws IOException {
         ObjectNode body = (ObjectNode) answer("free-key-full-answer").deepCopy();
@@ -382,7 +401,8 @@ class MiddlewareConformanceTest {
             Core<String> core = new Core<>(new Options<String>().client(client).onWarn(warnings::add)
                     .blockCondition(Map.of("vpn", Map.of("no_such_member", "x"))), request -> "8.8.8.8");
             assertFalse(core.evaluate("request").isBlocked());
-            assertEquals(List.of(), warnings);
+            assertEquals(1, warnings.size(), warnings.toString());
+            assertTrue(warnings.get(0).contains("names vpn.no_such_member,"), warnings.get(0));
         }
     }
 

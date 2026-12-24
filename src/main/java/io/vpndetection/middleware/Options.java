@@ -91,9 +91,9 @@ public final class Options<R> {
 
     /**
      * What to block on. Leave it unset to only enrich the request and leave the decision to your
-     * own code. A list means OR: any one entry blocking is enough. A term on {@code is_bot} or
-     * {@code asn.type}, paid members, can never match on a free key's answer: it is reported missing,
-     * by its path for the AS's type.
+     * own code. A list means OR: any one entry blocking is enough. A term on a member your plan does
+     * not include can never match, so it is reported missing under {@link #onMissingField}, by its
+     * path when it is inside an object ({@code location.city} on a free key).
      */
     public Options<R> blockCondition(List<Map<String, Object>> blockCondition) {
         this.blockCondition = blockCondition;
