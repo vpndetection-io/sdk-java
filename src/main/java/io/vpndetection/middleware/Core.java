@@ -106,6 +106,12 @@ public final class Core<R> {
         // Per call rather than only on the client built above, so an injected client is held to
         // the request path's bound too.
         this.lookupOptions = new LookupOptions().retries(options.retries).requestTimeout(options.timeout);
+        // An unset environment variable reads as no key and nothing fails, so it is said here, once. A
+        // client of the caller's is the caller's to judge.
+        if (options.client == null && (options.apiKey == null || options.apiKey.isBlank())) {
+            warn("vpndetection: the middleware has no API key, so a block condition may never match. Set one "
+                    + "with Options.apiKey; yours is at https://app.vpndetection.io.");
+        }
     }
 
     /**
