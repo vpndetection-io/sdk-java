@@ -2,6 +2,54 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 6.2.2 are described by their release commits.
 
+## Unreleased
+
+### Features
+
+- Middleware: allow_bots sends the agents of 36 more crawlers ([`e6e0a8a`](https://github.com/vpndetection-io/sdk-java/commit/e6e0a8a363677624354d1356d65e8e6bfd8c9299))
+- Middleware: allow_bots sends the agents of 5 more crawlers ([`42d9d97`](https://github.com/vpndetection-io/sdk-java/commit/42d9d972114f9a1697b0fb58e4d0ad3db7bced08))
+- Middleware: allow_bots sends the agents of 5 more crawlers ([`49e7053`](https://github.com/vpndetection-io/sdk-java/commit/49e7053c757ba00f57e95df83e9be16943524d43))
+- Middleware: allowBots sends the agents of 9 more crawlers ([`1f16714`](https://github.com/vpndetection-io/sdk-java/commit/1f1671418845f237d3054b9887c9d8109dead127))
+- Middleware: allowBots sends the agents of 7 more crawlers ([`19df403`](https://github.com/vpndetection-io/sdk-java/commit/19df4034d510ba2d533b77003776486182e64c93))
+- Middleware: allowBots sends the agents of 4 more crawlers ([`6bb8c52`](https://github.com/vpndetection-io/sdk-java/commit/6bb8c5294ad0fbde564f4336885e4a88cef71f6e))
+- Middleware: allowBots sends the agents of 5 more crawlers ([`ccc0742`](https://github.com/vpndetection-io/sdk-java/commit/ccc0742c436f03c5408f47f382cafd3839465414))
+- Crawler terms: daum/ and www.deadlinkchecker.com ([`bfe301a`](https://github.com/vpndetection-io/sdk-java/commit/bfe301a5d3bf1abb6c17da7f0f510327442d88cf))
+- Crawler terms: nine more bots ([`ab89890`](https://github.com/vpndetection-io/sdk-java/commit/ab8989050dfbe9210a2590d807f92c00e5bb168a))
+- Crawler terms: four more bots ([`bdf32e0`](https://github.com/vpndetection-io/sdk-java/commit/bdf32e0b7e1e304806fb9f6d7c8b6d4a9064f510))
+- Crawler terms: Adyen and AlertSite ([`137d7c0`](https://github.com/vpndetection-io/sdk-java/commit/137d7c0c188bcae234e8cd89051570a281874c80))
+- Crawler terms: seven more bots ([`f78a507`](https://github.com/vpndetection-io/sdk-java/commit/f78a5079d78db0968d8e15a26953a039bb556b18))
+- Crawler terms: six more bots ([`27da53e`](https://github.com/vpndetection-io/sdk-java/commit/27da53e4c9f7fdd69e6f769434949c96be8561fc))
+- Crawler terms: six more bots ([`c7637e0`](https://github.com/vpndetection-io/sdk-java/commit/c7637e055f4c8094989450a66766326549aeb629))
+- Middleware: allowBots sends the User-Agent of 14 more named crawlers ([`c347dd7`](https://github.com/vpndetection-io/sdk-java/commit/c347dd7298e01d7e65d8288d12b521afa1bfff29))
+- Middleware: allowBots sends the User-Agent of 8 more named crawlers ([`f918b3f`](https://github.com/vpndetection-io/sdk-java/commit/f918b3ff2761302d7ee915b541c277e6bf0d57f3))
+- Middleware: log a refused key and a failing lookup, not only a spent quota ([`bc2d949`](https://github.com/vpndetection-io/sdk-java/commit/bc2d949be2b25c73dcacc77c3dd56ee8af056ada))
+- Middleware: warn once when built with no API key ([`f6a58ec`](https://github.com/vpndetection-io/sdk-java/commit/f6a58ec1f40ab85be24e123d8d7f56b9aeec61b8))
+- Middleware: report a member your plan leaves out of location, asn or vpn ([`41d0fb8`](https://github.com/vpndetection-io/sdk-java/commit/41d0fb8de3e02d36e6c7403243cb1f7672239175))
+
+### Fixes
+
+- Lookup: an IPv6 string with a stray colon at one end is no address ([`a856b91`](https://github.com/vpndetection-io/sdk-java/commit/a856b914fdd8d08c1c419f942b435b2053aec3e2))
+- Lookup: an IPv6 address is read as ASCII hex only ([`fb14074`](https://github.com/vpndetection-io/sdk-java/commit/fb1407418a160195c94742e8d21057d021a0ac54))
+- Middleware: a link-local peer with its zone is a private address, not a failed lookup ([`f98b1e9`](https://github.com/vpndetection-io/sdk-java/commit/f98b1e9f05a6e11325c59cfa6fa7d70c1a140e2e))
+- Builder: a base URL that is no http or https URL is refused where it is set ([`fa348b5`](https://github.com/vpndetection-io/sdk-java/commit/fa348b57d2f6950c40c66a4060ef662747efecfa))
+- Cache: one entry for every spelling of an IPv6 address ([`5447f9b`](https://github.com/vpndetection-io/sdk-java/commit/5447f9b3bd68d2529b3305068b9e9de692fc78da))
+- Cache: refuse a size or TTL no cache can keep where it is set ([`9e586a3`](https://github.com/vpndetection-io/sdk-java/commit/9e586a389c0610917320aa7ae55ab78739d50f3f))
+- Download: a redirect with no usable Location is a retried server error ([`d683423`](https://github.com/vpndetection-io/sdk-java/commit/d683423ce8d9a1f1579fc50dccf4f1b1730cb419))
+- Capped answer: say the organization's quota is used up ([`3733589`](https://github.com/vpndetection-io/sdk-java/commit/373358968c952f50fcc3df76376f8f032adf2c62))
+- Raise Jackson to 2.23.1 ([`0f026f2`](https://github.com/vpndetection-io/sdk-java/commit/0f026f22de0fab8e9cc7821187c34310961db42d))
+- Middleware: a bound with a NaN limit is refused when built ([`4459252`](https://github.com/vpndetection-io/sdk-java/commit/44592529d7f38c700af7df4741d7da8cd3e3560a))
+- A zoned IPv6 address is judged without its zone ([`6cd5951`](https://github.com/vpndetection-io/sdk-java/commit/6cd5951628efda0821e001333f9a79ca70e277e7))
+- Middleware: warn of a non-public client address once ([`f9afc77`](https://github.com/vpndetection-io/sdk-java/commit/f9afc774367f6f68133f52f1165482985b2175ce))
+- Middleware: name a private peer in the warning without its zone ([`4e64b68`](https://github.com/vpndetection-io/sdk-java/commit/4e64b68ed22b1f8e5b3dd986dde23844380dc0eb))
+- Middleware: a bound written as a plain map is refused when built ([`6efbb9e`](https://github.com/vpndetection-io/sdk-java/commit/6efbb9ed8fcf1bea7a8446f7a313548f96c561cd))
+- Middleware: allowBots remembers only a public address ([`0f09cef`](https://github.com/vpndetection-io/sdk-java/commit/0f09cef20bdfd772583be15f391616030fee4dd0))
+- Read the reason beside an empty error message ([`1deb6de`](https://github.com/vpndetection-io/sdk-java/commit/1deb6de07b1708b0dd37caadca1a934794a288df))
+- Middleware: with allowBots, a long User-Agent no longer passes a block condition ([`18ad5b4`](https://github.com/vpndetection-io/sdk-java/commit/18ad5b4b3c50cdd68c475e2ca23958b34892df5c))
+- Refuse an empty string where a number or a flag belongs ([`fe4bdbf`](https://github.com/vpndetection-io/sdk-java/commit/fe4bdbf2fa5ae06a4959847401e02eda8d392a11))
+- Refuse an answer with anything after it but whitespace ([`952b9ad`](https://github.com/vpndetection-io/sdk-java/commit/952b9adbe575543bc6cddb9cfdf70abf0870e677))
+- Refuse a null is_vpn or AS type ([`2cb358c`](https://github.com/vpndetection-io/sdk-java/commit/2cb358cfdc6155a3559a6af255342c1310ac7bc1))
+- Say the client is closed when a call after close() needs its threads ([`80defc8`](https://github.com/vpndetection-io/sdk-java/commit/80defc8d8f11811067d91beb59ccf194479eb118))
+
 ## 7.1.0 - 2026-12-05
 
 ### Features
