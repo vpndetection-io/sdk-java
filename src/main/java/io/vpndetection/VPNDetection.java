@@ -36,10 +36,12 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLParameters;
 
@@ -284,7 +286,7 @@ public final class VPNDetection implements AutoCloseable {
     }
 
     public CompletableFuture<Result> myIpAsync(LookupOptions options) {
-        return CompletableFuture.supplyAsync(() -> myIp(options), executor);
+        return async(() -> myIp(options));
     }
 
     /** What this client's key is entitled to, with the client's defaults. */
@@ -325,7 +327,7 @@ public final class VPNDetection implements AutoCloseable {
     }
 
     public CompletableFuture<Entitlement> myEntitlementAsync(LookupOptions options) {
-        return CompletableFuture.supplyAsync(() -> myEntitlement(options), executor);
+        return async(() -> myEntitlement(options));
     }
 
     public CompletableFuture<Result> lookupAsync(String ip) {
@@ -333,7 +335,7 @@ public final class VPNDetection implements AutoCloseable {
     }
 
     public CompletableFuture<Result> lookupAsync(String ip, LookupOptions options) {
-        return CompletableFuture.supplyAsync(() -> lookup(ip, options), executor);
+        return async(() -> lookup(ip, options));
     }
 
     /** Classify many addresses concurrently, with the client's defaults. */
@@ -478,7 +480,7 @@ public final class VPNDetection implements AutoCloseable {
      */
     public CompletableFuture<LinkedHashMap<String, BatchResult>> lookupBatchAsync(
             Collection<String> ips, BatchOptions options) {
-        return CompletableFuture.supplyAsync(() -> lookupBatch(ips, options), executor);
+        return async(() -> lookupBatch(ips, options));
     }
 
     /** The licensed dataset downloads, for keys that carry the {@code db.download} scope. */
@@ -494,12 +496,39 @@ public final class VPNDetection implements AutoCloseable {
         return oauth;
     }
 
-    /** Releases the thread pool this client created. A supplied executor is left alone. */
+    /**
+     * Releases the thread pool this client created. A supplied executor is left alone.
+     *
+     * <p>Without the pool, the async calls and a batch with addresses left to send fail with a {@link
+     * VPNDetectionException} saying the client is closed. The calls made on your own thread, {@link
+     * #lookup(String)} among them, still work.
+     */
     @Override
     public void close() {
         if (ownedExecutor != null) {
             ownedExecutor.shutdown();
         }
+    }
+
+    // A call run on the executor. Its failure arrives through the future, a closed client's included.
+    private <T> CompletableFuture<T> async(Supplier<T> call) {
+        try {
+            return CompletableFuture.supplyAsync(call, executor);
+        } catch (RejectedExecutionException e) {
+            if (!isClosed()) {
+                throw e;
+            }
+            return CompletableFuture.failedFuture(closed(e));
+        }
+    }
+
+    private boolean isClosed() {
+        return ownedExecutor != null && ownedExecutor.isShutdown();
+    }
+
+    private static VPNDetectionException closed(RejectedExecutionException cause) {
+        return new VPNDetectionException(ErrorKind.BAD_REQUEST,
+                "the client is closed, so it can start no async call and send no batch", cause);
     }
 
     // Trimmed, so a key read from a file loses its newline, and blanks alone are no key: an empty
@@ -595,7 +624,7 @@ public final class VPNDetection implements AutoCloseable {
             return CompletableFuture.completedFuture(failedChunk(chunk,
                     new VPNDetectionException(ErrorKind.NETWORK, "interrupted while starting a batch", e)));
         }
-        return CompletableFuture.supplyAsync(() -> {
+        Supplier<Map<Key, BatchResult>> send = () -> {
             try {
                 Map<Key, BatchResult> answered = lookupChunk(chunk, wire, callRetries);
                 answered.forEach((key, answer) -> {
@@ -608,7 +637,17 @@ public final class VPNDetection implements AutoCloseable {
             } finally {
                 limit.release();
             }
-        }, executor);
+        };
+        try {
+            return CompletableFuture.supplyAsync(send, executor);
+        } catch (RuntimeException e) {
+            // The task never ran, so nothing else gives its permit back.
+            limit.release();
+            if (e instanceof RejectedExecutionException rejected && isClosed()) {
+                throw closed(rejected);
+            }
+            throw e;
+        }
     }
 
     // A batch's answer for an address a lookup was already fetching. Should that lookup be

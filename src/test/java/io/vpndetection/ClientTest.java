@@ -3,6 +3,7 @@ package io.vpndetection;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
@@ -30,8 +31,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
 /** The Java-specific API surface, as distinct from the shared corpus in {@link ConformanceTest}. */
@@ -510,6 +516,56 @@ class ClientTest {
             client.myEntitlement();
             client.myEntitlement();
             assertEquals(2, http.calls.size());
+        }
+    }
+
+    @Test
+    void afterCloseACallThatNeedsTheClientsThreadsSaysTheClientIsClosed() {
+        StubHttpClient http = StubHttpClient.echoing(Duration.ZERO);
+        VPNDetection client = VPNDetection.builder().httpClient(http).build();
+        client.lookup("1.1.1.1");
+        client.close();
+
+        for (CompletableFuture<?> call : List.of(client.lookupAsync("8.8.8.8"), client.myIpAsync(),
+                client.myEntitlementAsync(), client.lookupBatchAsync(List.of("8.8.8.8")))) {
+            ExecutionException failed = assertThrows(ExecutionException.class, call::get);
+            assertClosed(failed.getCause());
+        }
+        assertClosed(assertThrows(RuntimeException.class,
+                () -> client.lookupBatch(List.of("8.8.8.8", "9.9.9.9"))));
+        assertEquals(1, http.calls.size(), "nothing was sent after close");
+
+        // The calling thread's own calls still work, a batch with nothing to send among them.
+        assertEquals("8.8.8.8", client.lookup("8.8.8.8").ip(), "and no address was left waiting on a request");
+        assertEquals(3, client.lookupBatch(List.of("8.8.8.8", "1.1.1.1", "10.0.0.1")).size());
+    }
+
+    private static void assertClosed(Throwable failure) {
+        VPNDetectionException closed = assertInstanceOf(VPNDetectionException.class, failure);
+        assertEquals(ErrorKind.BAD_REQUEST, closed.kind());
+        assertTrue(closed.getMessage().contains("closed"), closed.getMessage());
+    }
+
+    // A rejected task must give back the permit taken for it, or the batches after it wait forever.
+    @Test
+    void aSuppliedExecutorThatRejectsATaskHoldsNoPermit() {
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        AtomicBoolean full = new AtomicBoolean(true);
+        Executor executor = task -> {
+            if (full.get()) {
+                throw new RejectedExecutionException("full");
+            }
+            pool.execute(task);
+        };
+        try (VPNDetection client = VPNDetection.builder().httpClient(StubHttpClient.echoing(Duration.ZERO))
+                .executor(executor).concurrency(1).build()) {
+            assertThrows(RejectedExecutionException.class, () -> client.lookupBatch(List.of("8.8.8.8")));
+            full.set(false);
+
+            assertTimeoutPreemptively(Duration.ofSeconds(10),
+                    () -> assertTrue(client.lookupBatch(List.of("8.8.8.8")).get("8.8.8.8").isSuccess()));
+        } finally {
+            pool.shutdownNow();
         }
     }
 
