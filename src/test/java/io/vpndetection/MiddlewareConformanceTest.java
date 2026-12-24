@@ -216,6 +216,25 @@ class MiddlewareConformanceTest {
         }
     }
 
+    // Whoever writes the header writes the zone too, and it can be any text.
+    @Test
+    void corpusWarnsOfAZonedAddressWithoutItsZone() {
+        JsonNode zoned = middleware.get("bogonWarning").get("zoned");
+        String ip = zoned.get("ip").asText();
+        List<String> warnings = new ArrayList<>();
+        try (VPNDetection client = VPNDetection.builder().httpClient(StubHttpClient.of(Map.of())).build()) {
+            Core<String> core = new Core<>(new Options<String>().client(client).onWarn(warnings::add),
+                    request -> ip);
+
+            core.evaluate("request");
+
+            assertEquals(1, warnings.size(), warnings.toString());
+            assertTrue(warnings.get(0).contains(zoned.get("names").asText() + ", which is not"), warnings.get(0));
+            assertFalse(warnings.get(0).contains(ip.substring(ip.indexOf('%') + 1)), warnings.get(0));
+            assertFalse(warnings.get(0).contains("%"), warnings.get(0));
+        }
+    }
+
     // A capped lookup is a failed lookup: the client raised quota_exceeded, so nothing is attached and
     // no condition is evaluated. The request passes unless failClosed refuses it, as any failed one.
     @Test
