@@ -166,7 +166,7 @@ final class Wire {
 
     // The two APIs behind this host answer with different envelopes: the lookup endpoint uses
     // `error`, the database endpoints use `rc`. Both are read here so a caller never has to know
-    // which one they hit.
+    // which one they hit. An empty one says nothing, so it never stands in front of the other.
     private static String messageOf(ApiException e) {
         String body = e.getResponseBody();
         if (body != null && !body.isBlank()) {
@@ -174,7 +174,7 @@ final class Wire {
                 JsonNode root = MAPPER.readTree(body);
                 for (String field : new String[] {"error", "rc"}) {
                     JsonNode value = root.get(field);
-                    if (value != null && value.isTextual()) {
+                    if (value != null && value.isTextual() && !value.asText().isEmpty()) {
                         return value.asText();
                     }
                 }
