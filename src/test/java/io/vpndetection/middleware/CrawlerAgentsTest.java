@@ -82,6 +82,25 @@ class CrawlerAgentsTest {
         assertEquals(Set.of("2606:4700:4700::1111", "8.8.8.8"), agents.seen.asMap().keySet());
     }
 
+    // Only the first 1,024 bytes reach the API, so agents that differ past them are one agent: one
+    // record, one lookup, and no place taken among the address's four.
+    @Test
+    void anAgentIsRememberedAsTheApiReadsIt() {
+        CrawlerAgents agents = new CrawlerAgents();
+        String read = "Googlebot/2.1 " + "x".repeat(1010);
+        for (int n = 1; n <= 5; n++) {
+            assertEquals(read, agents.claim(IP, read + n).agent(), "agent " + n);
+        }
+        assertEquals(List.of(read), agents.seen.asMap().get(IP));
+
+        // A crawler named only past what is read is no crawler to the API either.
+        assertNull(agents.claim("8.8.8.8", "x".repeat(1024) + " Googlebot/2.1"));
+
+        // A surrogate pair across the limit is left out whole, never halved.
+        String halved = "Googlebot/2.1 " + "x".repeat(1009) + "\uD83E\uDD16";
+        assertEquals(halved.substring(0, 1023), agents.claim("9.9.9.9", halved).agent());
+    }
+
     @Test
     void aHeaderNamingNoCrawlerHasNoClaim() {
         CrawlerAgents agents = new CrawlerAgents();

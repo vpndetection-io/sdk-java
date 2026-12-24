@@ -15,6 +15,9 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.net.URI;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -134,6 +137,33 @@ class MiddlewareConformanceTest {
             assertFalse(passed.isBlocked(), "an answer with is_bot false passes");
             assertEquals(Optional.of(false), passed.result().orElseThrow().isBot());
             assertEquals(2, http.calls.size(), "both answers were served, neither answered locally");
+        }
+    }
+
+    // The agent travels in the lookup's URL, where a long one made the URL too long: the lookup
+    // failed, and a request the condition refuses passed.
+    @Test
+    void corpusCutsALongUserAgentToWhatTheApiReads() throws IOException {
+        JsonNode c = middleware.get("longAgent");
+        String ip = c.get("ip").asText();
+        String body = MAPPER.writeValueAsString(MAPPER.createObjectNode().put("ip", ip).put("is_vpn", true));
+        for (JsonNode a : c.get("agents")) {
+            String agent = a.get("prefix").asText() + a.get("repeat").asText().repeat(a.get("times").asInt());
+            StubHttpClient http = StubHttpClient.of(Map.of(ip, StubHttpClient.Route.ok(body)));
+            try (VPNDetection client = VPNDetection.builder().httpClient(http).apiKey("k").build()) {
+                Core<String> core = new Core<>(new Options<String>().client(client).allowBots(true)
+                        .blockCondition(toConditions(c.get("condition"))).onWarn(message -> { }),
+                        request -> ip, request -> agent);
+
+                Lookup looked = core.evaluate("request");
+
+                assertEquals(c.get("expect").get("blocked").asBoolean(), looked.isBlocked(), a.toString());
+                assertEquals(c.get("expect").get("requests").asInt(), http.calls.size(), a.toString());
+                String query = URI.create(http.calls.get(0)).getRawQuery();
+                String sent = URLDecoder.decode(query.substring("user_agent=".length()), StandardCharsets.UTF_8);
+                assertEquals(a.get("sentBytes").asInt(), sent.getBytes(StandardCharsets.UTF_8).length);
+                assertTrue(agent.startsWith(sent), "the sent agent is the start of the request's");
+            }
         }
     }
 

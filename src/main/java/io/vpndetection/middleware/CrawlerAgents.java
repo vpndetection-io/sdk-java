@@ -24,6 +24,10 @@ final class CrawlerAgents {
     private static final int ENTRY_WEIGHT = 400;
     private static final long MAX_WEIGHT = 10_000L * ENTRY_WEIGHT;
 
+    // As much of an agent as the API reads. It travels in the lookup's URL, where a longer one can make
+    // the URL too long to be served, and a lookup that fails lets the request through.
+    private static final int AGENT_MAX_BYTES = 1024;
+
     /** What a request's agent comes to: the agent the lookup sends, null past the address's bound. */
     record Claim(String agent) {}
 
@@ -48,7 +52,11 @@ final class CrawlerAgents {
      * names no crawler, or its address is not a public one.
      */
     Claim claim(String ip, String header) {
-        if (header == null || header.isEmpty() || !Core.namesCrawler(header)) {
+        if (header == null || header.isEmpty()) {
+            return null;
+        }
+        String agent = asRead(header);
+        if (!Core.namesCrawler(agent)) {
             return null;
         }
         // A selector can answer whatever a visitor writes into a header, and each text would be kept
@@ -60,11 +68,11 @@ final class CrawlerAgents {
         Claim[] claim = new Claim[1];
         seen.asMap().compute(address, (key, known) -> {
             if (known == null) {
-                claim[0] = new Claim(header);
-                return List.of(header);
+                claim[0] = new Claim(agent);
+                return List.of(agent);
             }
-            if (known.contains(header)) {
-                claim[0] = new Claim(header);
+            if (known.contains(agent)) {
+                claim[0] = new Claim(agent);
                 return known;
             }
             if (known.size() >= Core.MAX_AGENTS_PER_ADDRESS) {
@@ -72,11 +80,26 @@ final class CrawlerAgents {
                 return known;
             }
             List<String> grown = new ArrayList<>(known);
-            grown.add(header);
-            claim[0] = new Claim(header);
+            grown.add(agent);
+            claim[0] = new Claim(agent);
             return List.copyOf(grown);
         });
         return claim[0];
+    }
+
+    // The agent's first AGENT_MAX_BYTES bytes of UTF-8, cut between two characters, never inside one.
+    private static String asRead(String agent) {
+        int bytes = 0;
+        int end = 0;
+        while (end < agent.length()) {
+            int c = agent.codePointAt(end);
+            bytes += c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+            if (bytes > AGENT_MAX_BYTES) {
+                break;
+            }
+            end += Character.charCount(c);
+        }
+        return agent.substring(0, end);
     }
 
     private static int weight(List<String> known) {
