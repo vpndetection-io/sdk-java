@@ -11,6 +11,7 @@ import io.vpndetection.model.UserAgentVerdict;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -36,9 +37,9 @@ public final class Core<R> {
     // What the warning about a non-public client address is remembered as.
     private static final String NOT_PUBLIC = "not-public";
 
-    // A capped lookup and a spent quota repeat on every request until the quota resets or the plan
-    // changes, so both are logged once a minute per Core, sharing the minute, never once per request.
-    private static final long CAPPED_LOG_INTERVAL_NANOS = TimeUnit.MINUTES.toNanos(1);
+    // A failed lookup repeats on every request until it is put right or passes by, so it is logged once a
+    // minute per Core, never once per request.
+    private static final long LOG_INTERVAL_NANOS = TimeUnit.MINUTES.toNanos(1);
 
     private final Options<R> options;
     private final VPNDetection client;
@@ -49,9 +50,10 @@ public final class Core<R> {
     private final List<Map<String, Object>> condition;
     private final Set<String> warned = Collections.newSetFromMap(new ConcurrentHashMap<>());
     private final LongSupplier nanoTime;
-    private final Object cappedLock = new Object();
-    private boolean cappedLogged;
-    private long cappedLoggedAt;
+    // A minute of its own for each, so one kind of failure never hides another.
+    private final OncePerMinute quotaLine = new OncePerMinute();
+    private final OncePerMinute refusedKeyLine = new OncePerMinute();
+    private final OncePerMinute passingFailureLine = new OncePerMinute();
 
     /**
      * @param defaultIpSelector the framework's own accessor, used when the caller named none.
@@ -72,7 +74,7 @@ public final class Core<R> {
         this(options, defaultIpSelector, userAgentOf, System::nanoTime);
     }
 
-    // The clock the capped-lookup log is spaced by, which a test moves rather than waits on.
+    // The clock the failure logs are spaced by, which a test moves rather than waits on.
     Core(Options<R> options, Function<R, String> defaultIpSelector, Function<R, String> userAgentOf,
             LongSupplier nanoTime) {
         Condition.validate(options.blockCondition);
@@ -142,10 +144,14 @@ public final class Core<R> {
      * <p>A failed LOOKUP is not thrown: it lands on {@link Lookup#error()} and the request is let
      * through, or refused with {@code failClosed}. A capped lookup, or a key past its quota (a 429
      * with no answer), is a failed one: the client raised {@link ErrorKind#QUOTA_EXCEEDED}, so no
-     * answer is attached ({@link Lookup#result()} is empty), no condition is evaluated, and the
-     * failure is logged at ERROR level naming {@code quota_exceeded}, at most once a minute per
-     * {@code Core}. What CAN throw is a misconfiguration - a condition naming a member the plan does
-     * not serve, with {@code onMissingField} set to THROW.
+     * answer is attached ({@link Lookup#result()} is empty) and no condition is evaluated.
+     *
+     * <p>A failure is also logged, naming its kind, at most once a minute per {@code Core}: {@code
+     * quota_exceeded} at ERROR level, {@code unauthorized} and {@code forbidden} at ERROR level, and
+     * {@code network}, {@code server_error} and {@code rate_limited} as a warning, which goes to
+     * {@link Options#onWarn} when one is set. A {@code bad_request} is not logged, since a visitor
+     * can cause one. What CAN throw is a misconfiguration - a condition naming a member the plan
+     * does not serve, with {@code onMissingField} set to THROW.
      */
     public Lookup evaluate(R request) {
         if (options.skip != null && options.skip.test(request)) {
@@ -182,13 +188,10 @@ public final class Core<R> {
         try {
             result = client.lookup(ip, perCall);
         } catch (VPNDetectionException e) {
-            if (e.kind() == ErrorKind.QUOTA_EXCEEDED) {
-                logCapped(e);
-                if (e.result().isPresent()) {
-                    // Nothing is attached: the failure stays, without the answer it carried.
-                    e = new VPNDetectionException(e.kind(), e.getMessage(), e.statusCode().orElse(null),
-                            null, null);
-                }
+            logFailed(e);
+            if (e.result().isPresent()) {
+                // Nothing of a capped answer is attached: the failure stays, without the answer it carried.
+                e = new VPNDetectionException(e.kind(), e.getMessage(), e.statusCode().orElse(null), null, null);
             }
             return new Lookup(options.failClosed, ip, null, e);
         }
@@ -211,19 +214,40 @@ public final class Core<R> {
                 ip, result, null);
     }
 
-    private void logCapped(VPNDetectionException error) {
-        long now = nanoTime.getAsLong();
-        synchronized (cappedLock) {
-            if (cappedLogged && now - cappedLoggedAt < CAPPED_LOG_INTERVAL_NANOS) {
-                return;
+    // A request is let through when its lookup fails, so a site whose key was revoked checks nobody and
+    // says nothing unless this does. Past the quota's line, no text of the answer or the request goes in.
+    private void logFailed(VPNDetectionException error) {
+        String kind = error.kind().name().toLowerCase(Locale.ROOT);
+        switch (error.kind()) {
+            case QUOTA_EXCEEDED -> {
+                if (quotaLine.due()) {
+                    LOG.log(System.Logger.Level.ERROR,
+                            "vpndetection: lookups are failing with quota_exceeded (" + error.getMessage()
+                                    + "), so requests pass without a verdict, or are refused with failClosed. "
+                                    + "Lookups answer again once the organization's quota resets or its plan "
+                                    + "changes. Logged at most once a minute.");
+                }
             }
-            cappedLogged = true;
-            cappedLoggedAt = now;
+            case UNAUTHORIZED, FORBIDDEN -> {
+                if (refusedKeyLine.due()) {
+                    String outcome = options.failClosed
+                            ? "requests are refused, as failClosed says" : "requests pass unchecked";
+                    LOG.log(System.Logger.Level.ERROR, "vpndetection: lookups are failing with " + kind
+                            + ", so " + outcome + ". Check the API key. Logged at most once a minute.");
+                }
+            }
+            case NETWORK, SERVER_ERROR, RATE_LIMITED -> {
+                if (passingFailureLine.due()) {
+                    String outcome = options.failClosed
+                            ? "was refused, as failClosed says" : "passed unchecked";
+                    send("vpndetection: a lookup failed with " + kind + ", so the request " + outcome
+                            + ". Logged at most once a minute.");
+                }
+            }
+            case BAD_REQUEST -> {
+                // A visitor can cause one, so it writes nothing.
+            }
         }
-        LOG.log(System.Logger.Level.ERROR, "vpndetection: lookups are failing with quota_exceeded ("
-                + error.getMessage() + "), so requests pass without a verdict, or are refused with "
-                + "failClosed. Lookups answer again once the organization's quota resets or its plan "
-                + "changes. Logged at most once a minute.");
     }
 
     // A peer can read off a socket with its zone (RFC 4007), which names an interface on this host and
@@ -270,13 +294,31 @@ public final class Core<R> {
     // A message holding what a visitor can write, as an address from a header is, is remembered by
     // its kind: by its text it would be logged and kept once for every address they make up.
     private void warn(String kind, String message) {
-        if (!warned.add(kind)) {
-            return;
+        if (warned.add(kind)) {
+            send(message);
         }
+    }
+
+    private void send(String message) {
         if (options.onWarn != null) {
             options.onWarn.accept(message);
         } else {
             LOG.log(System.Logger.Level.WARNING, message);
+        }
+    }
+
+    private final class OncePerMinute {
+        private boolean logged;
+        private long loggedAt;
+
+        synchronized boolean due() {
+            long now = nanoTime.getAsLong();
+            if (logged && now - loggedAt < LOG_INTERVAL_NANOS) {
+                return false;
+            }
+            logged = true;
+            loggedAt = now;
+            return true;
         }
     }
 }

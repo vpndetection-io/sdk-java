@@ -143,7 +143,10 @@ public final class Options<R> {
         return this;
     }
 
-    /** Where warnings go. Defaults to System.Logger. */
+    /**
+     * Where warnings go, a failing lookup's among them. Defaults to System.Logger. A refused key and a
+     * spent quota are errors, and go to System.Logger whatever this is.
+     */
     public Options<R> onWarn(Consumer<String> onWarn) {
         this.onWarn = onWarn;
         return this;
