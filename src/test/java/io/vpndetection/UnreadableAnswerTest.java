@@ -180,6 +180,34 @@ final class UnreadableAnswerTest {
     }
 
     /**
+     * Jackson reads {@code ""} as null for a number or a flag, so it came back as that member left out,
+     * or as a null the required-member check never saw.
+     */
+    @Test
+    void anEmptyStringForAFlagOrANumberIsARetriedServerError() throws IOException {
+        List<List<String>> cases = List.of(
+                List.of("8.8.8.8", "", "is_vpn"),
+                List.of("8.8.8.8", "", "is_hosting"),
+                List.of("8.8.8.8", "/asn", "asn"),
+                List.of("8.8.8.8", "/dcproxy", "hits"),
+                List.of("api/v1/entitlement", "/usage", "requests"),
+                List.of("api/v1/entitlement", "/usage", "hard_limit"),
+                List.of("api/v1/database/list", "/databases/0", "in_term"),
+                List.of("api/v1/database/list", "/databases/0/versions/0", "version"),
+                List.of("api/v1/database/list", "/databases/0/versions/0/formats/0", "bytes"),
+                List.of("api/v1/database/metadata", "", "entries"),
+                List.of("api/v1/database/metadata", "/size", "mmdb"),
+                List.of("api/v1/database/downloads", "/downloads/0", "bytes"),
+                List.of("api/v1/database/downloads", "/downloads/0", "sample"));
+        for (List<String> each : cases) {
+            JsonNode body = MAPPER.readTree(WHOLE.get(each.get(0)));
+            ((ObjectNode) body.at(each.get(1))).put(each.get(2), "");
+            assertRetriedServerError(each.get(0), MAPPER.writeValueAsString(body),
+                    each.get(0) + " " + each.get(1) + " " + each.get(2) + " = \"\"");
+        }
+    }
+
+    /**
      * A null inside a list or map, a vocabulary that is no string and a sample row that is no object,
      * each in an otherwise whole answer. Through 6.9.1 each came back as an answer, a
      * {@code license_type} outside its enum as null, which reads as no license at all; from 7.0.0 a
