@@ -40,12 +40,11 @@ import java.util.List;
  * pull one of the gigabyte datasets through CI.
  */
 class DatabaseTest {
-    // The max organization licenses `cdn_ip` for license_type, and at ~10 KB it is the only
-    // dataset small enough to move in CI.
+    // The max organization licenses `cdn_ip` for license_type, and it is small enough to move in CI.
     private static final String DATASET_ID = "cdn_ip_v1";
     private static final DatabaseFormat FORMAT = DatabaseFormat.CSVGZ;
-    // 8 MiB against a ~10 KB dataset. Three orders of magnitude of headroom, so tripping it means
-    // the suite is pointed somewhere unintended, which is exactly when a transfer must not start.
+    // 8 MiB, held against the published size first. Tripping it means the suite is pointed somewhere
+    // unintended, or the dataset has outgrown it, and a transfer must not start either way.
     private static final long CEILING = 8L * 1024 * 1024;
     // A real catalog ID the max organization holds no license for.
     private static final String UNLICENSED_ID = "hosting_ip_v1";
