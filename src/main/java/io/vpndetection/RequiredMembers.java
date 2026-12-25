@@ -104,10 +104,10 @@ final class RequiredMembers extends BeanDeserializerModifier {
 
     /**
      * The members a plan leaves out, which the spec neither requires nor allows a null in, by model: left
-     * out, one reads as null, and a null sent is no answer.
+     * out, one reads as null, and a null sent is no answer. Every member of a {@link LookupResponse}
+     * is one of these, so it is not listed here.
      */
-    static final Map<Class<?>, List<String>> NOT_NULL =
-            Map.of(LookupResponse.class, List.of("is_vpn"), Asn.class, List.of("type"));
+    static final Map<Class<?>, List<String>> NOT_NULL = Map.of(Asn.class, List.of("type"));
 
     /** The members whose entries the spec types as objects, by model, which no generated type checks. */
     static final Map<Class<?>, String> OBJECT_ROWS = Map.of(DatabaseMetadata.class, "sample");
@@ -152,7 +152,9 @@ final class RequiredMembers extends BeanDeserializerModifier {
         // served, and the textual coercions configure() turns off refuse any other JSON type.
         Set<String> lists = new HashSet<>();
         Set<String> maps = new HashSet<>();
+        List<String> names = new ArrayList<>();
         for (BeanPropertyDefinition property : description.findProperties()) {
+            names.add(property.getName());
             Class<?> type = property.getRawPrimaryType();
             if (Map.class.isAssignableFrom(type)) {
                 maps.add(property.getName());
@@ -160,8 +162,12 @@ final class RequiredMembers extends BeanDeserializerModifier {
                 lists.add(property.getName());
             }
         }
-        return new Requiring(deserializer, MEMBERS.getOrDefault(model, List.of()),
-                NOT_NULL.getOrDefault(model, List.of()), Set.copyOf(lists), Set.copyOf(maps), OBJECT_ROWS.get(model));
+        // A lookup's schema has no nullable member: read as absent, a null "vpn" or "web" would be an answer
+        // with that member left out.
+        List<String> notNull = model == LookupResponse.class ? List.copyOf(names)
+                : NOT_NULL.getOrDefault(model, List.of());
+        return new Requiring(deserializer, MEMBERS.getOrDefault(model, List.of()), notNull, Set.copyOf(lists),
+                Set.copyOf(maps), OBJECT_ROWS.get(model));
     }
 
     /**
