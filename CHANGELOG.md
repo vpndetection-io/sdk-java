@@ -30,6 +30,7 @@ What each release changed for you, newest first. Each line is a commit's summary
 
 ### Fixes
 
+- A base URL that cannot be read keeps its login out of the error, and a port past 65535 is refused ([`e30564f`](https://github.com/vpndetection-io/sdk-java/commit/e30564fb944d8f59b255b20f48d083febec7caa1))
 - Refuse a lookup answer with any member sent as null ([`e5ecea5`](https://github.com/vpndetection-io/sdk-java/commit/e5ecea50f6cab6a7e55f3d9a5cc29a14d39b8e00))
 - A download link that cannot be fetched fails as server_error, and no error repeats it ([`7ef95e3`](https://github.com/vpndetection-io/sdk-java/commit/7ef95e371ae96463746c6d5790a408f98d2fc645))
 - lookup refuses text that is no IP address, with nothing sent ([`4db0c04`](https://github.com/vpndetection-io/sdk-java/commit/4db0c043f36d684957da4446882e51c4e1894a3b))
