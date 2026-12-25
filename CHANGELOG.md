@@ -6,6 +6,8 @@ What each release changed for you, newest first. Each line is a commit's summary
 
 ### Features
 
+- Middleware: say when a crawler's agent was withheld from the lookup ([`2512061`](https://github.com/vpndetection-io/sdk-java/commit/25120617edb426097c4a073c8882a504c24e8d6a))
+- Middleware: recognize 7 more crawlers ([`44d127d`](https://github.com/vpndetection-io/sdk-java/commit/44d127d140f8f93989bcaff697beb1b7f7cb1a79))
 - Middleware: allow_bots sends the agents of 36 more crawlers ([`e6e0a8a`](https://github.com/vpndetection-io/sdk-java/commit/e6e0a8a363677624354d1356d65e8e6bfd8c9299))
 - Middleware: allow_bots sends the agents of 5 more crawlers ([`42d9d97`](https://github.com/vpndetection-io/sdk-java/commit/42d9d972114f9a1697b0fb58e4d0ad3db7bced08))
 - Middleware: allow_bots sends the agents of 5 more crawlers ([`49e7053`](https://github.com/vpndetection-io/sdk-java/commit/49e7053c757ba00f57e95df83e9be16943524d43))
@@ -28,6 +30,9 @@ What each release changed for you, newest first. Each line is a commit's summary
 
 ### Fixes
 
+- Refuse a lookup answer with any member sent as null ([`e5ecea5`](https://github.com/vpndetection-io/sdk-java/commit/e5ecea50f6cab6a7e55f3d9a5cc29a14d39b8e00))
+- A download link that cannot be fetched fails as server_error, and no error repeats it ([`7ef95e3`](https://github.com/vpndetection-io/sdk-java/commit/7ef95e371ae96463746c6d5790a408f98d2fc645))
+- lookup refuses text that is no IP address, with nothing sent ([`4db0c04`](https://github.com/vpndetection-io/sdk-java/commit/4db0c043f36d684957da4446882e51c4e1894a3b))
 - Lookup: an IPv6 string with a stray colon at one end is no address ([`a856b91`](https://github.com/vpndetection-io/sdk-java/commit/a856b914fdd8d08c1c419f942b435b2053aec3e2))
 - Lookup: an IPv6 address is read as ASCII hex only ([`fb14074`](https://github.com/vpndetection-io/sdk-java/commit/fb1407418a160195c94742e8d21057d021a0ac54))
 - Middleware: a link-local peer with its zone is a private address, not a failed lookup ([`f98b1e9`](https://github.com/vpndetection-io/sdk-java/commit/f98b1e9f05a6e11325c59cfa6fa7d70c1a140e2e))
