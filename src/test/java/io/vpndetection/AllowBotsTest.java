@@ -265,7 +265,7 @@ class AllowBotsTest {
             Lookup lookup = core.evaluate(new Req(text, GOOGLEBOT));
             assertEquals(ErrorKind.BAD_REQUEST, lookup.error().orElseThrow().kind());
             assertEquals(failClosed, lookup.isBlocked());
-            assertEquals(Arrays.asList((String) null), agents(http));
+            assertEquals(List.of(), http.calls);
         }
     }
 

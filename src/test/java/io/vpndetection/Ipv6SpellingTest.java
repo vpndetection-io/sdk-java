@@ -1,6 +1,7 @@
 package io.vpndetection;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -317,17 +318,18 @@ class Ipv6SpellingTest {
         }
     }
 
-    // A bracket, a zone, a prefix length, and a "::" that stands for no group are no spelling of an
-    // address, so each goes out as written for the API to refuse.
+    // A zoned public address goes out as written for the API to refuse. A bracket, a prefix length and
+    // a "::" that stands for no group are no spelling of an address, so lookup refuses them itself.
     @Test
-    void aStringThatIsNoPlainAddressIsSentAsItIs() {
-        List<String> asIs = List.of("[2606:4700:4700:0:0:0:0:1111]", "2606:4700:4700:0:0:0:0:1111%eth0",
-                "2606:4700:4700:0:0:0:0:1111/64", "2606:4700:4700:0:0:0:0:gggg", "2001:4860:1:2:3:4:5::6");
+    void aZonedAddressIsSentAsItIsAndOtherOddTextNotAtAll() {
+        String zoned = "2606:4700:4700:0:0:0:0:1111%eth0";
         try (VPNDetection client = client().build()) {
-            for (String ip : asIs) {
-                client.lookup(ip);
+            client.lookup(zoned);
+            for (String ip : List.of("[2606:4700:4700:0:0:0:0:1111]", "2606:4700:4700:0:0:0:0:1111/64",
+                    "2606:4700:4700:0:0:0:0:gggg", "2001:4860:1:2:3:4:5::6")) {
+                assertThrows(VPNDetectionException.class, () -> client.lookup(ip), ip);
             }
         }
-        assertEquals(asIs, asked());
+        assertEquals(List.of(zoned), asked());
     }
 }

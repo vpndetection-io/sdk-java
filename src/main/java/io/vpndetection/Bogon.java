@@ -58,6 +58,18 @@ public final class Bogon {
         return a == null ? null : dotted(a.intValue());
     }
 
+    // Whether the API reads a text as an address: IPv4 with no leading zero, or any spelling of IPv6,
+    // its zone aside.
+    static boolean isAddress(String ip) {
+        String bare = withoutZone(ip);
+        if (bare.indexOf(':') >= 0) {
+            return isV6(bare);
+        }
+        BigInteger a = parseV4(bare);
+        // Written out again from its value, it is the same text only where no octet has a leading zero.
+        return a != null && dotted(a.intValue()).equals(bare);
+    }
+
     // An IPv6 address's zone (RFC 4007), the "%eth0" of "fe80::1%eth0", names an interface on this
     // host and is no part of the address. Cut off the text: InetAddress would look the interface up.
     private static String withoutZone(String ip) {

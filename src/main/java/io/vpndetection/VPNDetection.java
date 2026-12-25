@@ -140,9 +140,14 @@ public final class VPNDetection implements AutoCloseable {
     /**
      * Classify one address.
      *
-     * <p>A bogon is answered locally and never reaches the network. Everything else is served, then
-     * cached for this instance.
+     * <p>A bogon is answered locally and never reaches the network. Text that is no IP address is
+     * refused without reaching it either. Every other address is served, then cached for this
+     * instance.
      *
+     * @throws VPNDetectionException of kind {@link ErrorKind#BAD_REQUEST}, with no status and
+     *     nothing sent, for text that is no IP address: a host name, or an address with a port, a
+     *     prefix length, spaces around it or an IPv4 octet with a leading zero. The message does not
+     *     repeat the text.
      * @throws CappedAnswerException (a {@link VPNDetectionException} of kind {@link
      *     ErrorKind#QUOTA_EXCEEDED}, status 200, never retried) when the answer's {@code
      *     cap_reached} is true (none is today), and {@link CappedAnswerException#result()} is the
@@ -159,6 +164,11 @@ public final class VPNDetection implements AutoCloseable {
         if (Bogon.isBogon(carried)) {
             // Answered here, so it carries no user agent verdict and sends nothing.
             return Result.bogon(carried);
+        }
+        // The address is a path of its own on the API, so a few words are other calls: "myip" answers
+        // for the caller. The text is left out of the message, since a visitor may have written it.
+        if (!Bogon.isAddress(carried)) {
+            throw new VPNDetectionException(ErrorKind.BAD_REQUEST, "not a valid IP address");
         }
         return lookup(new Key(Bogon.canonical(carried), agentOf(options.userAgentOrNull())), options);
     }

@@ -77,9 +77,9 @@ class TransportTest {
             assertEquals(java.util.Optional.of(true), client.lookup("1.1.1.1").isVpn());
 
             VPNDetectionException e = assertThrows(VPNDetectionException.class,
-                    () -> client.lookup("notanip"));
+                    () -> client.lookup("5.5.5.5"));
             assertEquals(ErrorKind.BAD_REQUEST, e.kind());
-            assertEquals("not a valid IP address", e.getMessage());
+            assertEquals("refused by the server", e.getMessage());
         }
     }
 
@@ -179,7 +179,7 @@ class TransportTest {
     }
 
     // 1.1.1.1 is served, 6.6.6.6 and the batch are past the quota with no Retry-After,
-    // notanip is refused, 8.8.8.8 and the token endpoint stall half way through
+    // 5.5.5.5 is refused, 8.8.8.8 and the token endpoint stall half way through
     // their bodies, 7.7.7.7 trickles its body a byte every 20 ms, and 9.9.9.9 stalls before its
     // headers, each until the test is over.
     private void answer(HttpExchange exchange) throws IOException {
@@ -200,8 +200,8 @@ class TransportTest {
                     spentBatches.incrementAndGet();
                     write(exchange, out, 429, "{\"error\": \"" + SPENT + "\"}");
                     break;
-                case "/notanip":
-                    write(exchange, out, 400, "{\"error\": \"not a valid IP address\"}");
+                case "/5.5.5.5":
+                    write(exchange, out, 400, "{\"error\": \"refused by the server\"}");
                     break;
                 case "/8.8.8.8":
                     exchange.sendResponseHeaders(200, 100);
