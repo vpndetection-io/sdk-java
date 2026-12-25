@@ -38,26 +38,6 @@ public final class Bogon {
         return a != null && contains(V4, a);
     }
 
-    /**
-     * For {@code io.vpndetection.middleware}, and no part of this library's API: the text a public
-     * address is remembered under, the one the client looks it up as, and null for a bogon, a zoned
-     * address and any other string.
-     *
-     * @hidden
-     */
-    public static String publicAddress(String ip) {
-        String carried = unmapped(ip);
-        if (carried == null || isBogon(carried)) {
-            return null;
-        }
-        if (carried.indexOf(':') >= 0) {
-            return isV6(carried) ? canonical(carried) : null;
-        }
-        // Written out again from its value, so leading zeros do not make it another address.
-        BigInteger a = parseV4(carried);
-        return a == null ? null : dotted(a.intValue());
-    }
-
     // Whether the API reads a text as an address: IPv4 with no leading zero, or any spelling of IPv6,
     // its zone aside.
     static boolean isAddress(String ip) {

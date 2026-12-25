@@ -6,9 +6,12 @@ import com.github.benmanes.caffeine.cache.Expiry;
 import com.github.benmanes.caffeine.cache.Ticker;
 import io.vpndetection.Bogon;
 
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /**
  * The crawler agents each address was looked up with. Only a crawler's agent is sent, and an
@@ -27,6 +30,14 @@ final class CrawlerAgents {
     // As much of an agent as the API reads. It travels in the lookup's URL, where a longer one can make
     // the URL too long to be served, and a lookup that fails lets the request through.
     private static final int AGENT_MAX_BYTES = 1024;
+
+    // A dotted quad, or hex digits, colons and dots with a colon ahead of any dot: InetAddress reads
+    // either as a literal or refuses it, and never asks a name server about it.
+    private static final String OCTET = "(25[0-5]|2[0-4][0-9]|[01]?[0-9]?[0-9])";
+    private static final Pattern LITERAL = Pattern.compile(
+            "(" + OCTET + "\\.){3}" + OCTET + "|[0-9A-Fa-f]*:[0-9A-Fa-f:.]*");
+    // 0000:0000:0000:0000:0000:ffff:255.255.255.255
+    private static final int LONGEST_LITERAL = 45;
 
     /** What a request's agent comes to: the agent the lookup sends, null past the address's bound. */
     record Claim(String agent) {}
@@ -59,9 +70,7 @@ final class CrawlerAgents {
         if (!Core.namesCrawler(agent)) {
             return null;
         }
-        // A selector can answer whatever a visitor writes into a header, and each text would be kept
-        // whole. None needs a record: a bogon is answered locally, and any other text is refused.
-        String address = Bogon.publicAddress(ip);
+        String address = publicAddress(ip);
         if (address == null) {
             return null;
         }
@@ -97,7 +106,7 @@ final class CrawlerAgents {
         }
         String agent = asRead(header);
         return agent.length() < header.length() && !Core.namesCrawler(agent) && Core.namesCrawler(header)
-                && Bogon.publicAddress(ip) != null;
+                && publicAddress(ip) != null;
     }
 
     // The agent's first AGENT_MAX_BYTES bytes of UTF-8, cut between two characters, never inside one.
@@ -113,6 +122,20 @@ final class CrawlerAgents {
             end += Character.charCount(c);
         }
         return agent.substring(0, end);
+    }
+
+    // The one text a public address is remembered under, whatever its spelling (an IPv4-mapped one as
+    // the IPv4 it carries), and null for an address that is not public and for text that is none. A
+    // header a visitor writes can hold anything, of any length, and would earn a record for each.
+    private static String publicAddress(String ip) {
+        if (ip.length() > LONGEST_LITERAL || !LITERAL.matcher(ip).matches() || Bogon.isBogon(ip)) {
+            return null;
+        }
+        try {
+            return InetAddress.getByName(ip).getHostAddress();
+        } catch (UnknownHostException e) {
+            return null;
+        }
     }
 
     private static int weight(List<String> known) {

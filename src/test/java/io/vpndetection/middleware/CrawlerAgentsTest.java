@@ -79,7 +79,7 @@ class CrawlerAgentsTest {
                 "008.008.008.008", "::ffff:8.8.8.8", "0:0:0:0:0:ffff:808:808")) {
             assertNotNull(agents.claim(ip, crawler(1)), ip);
         }
-        assertEquals(Set.of("2606:4700:4700::1111", "8.8.8.8"), agents.seen.asMap().keySet());
+        assertEquals(Set.of("2606:4700:4700:0:0:0:0:1111", "8.8.8.8"), agents.seen.asMap().keySet());
     }
 
     // Only the first 1,024 bytes reach the API, so agents that differ past them are one agent: one
