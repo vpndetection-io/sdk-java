@@ -87,6 +87,19 @@ final class CrawlerAgents {
         return claim[0];
     }
 
+    /**
+     * Whether the cut took the crawler's name out of a public address's agent, which then goes unsent
+     * and claims nothing, as one naming no crawler.
+     */
+    boolean nameCutOff(String ip, String header) {
+        if (header == null) {
+            return false;
+        }
+        String agent = asRead(header);
+        return agent.length() < header.length() && !Core.namesCrawler(agent) && Core.namesCrawler(header)
+                && Bogon.publicAddress(ip) != null;
+    }
+
     // The agent's first AGENT_MAX_BYTES bytes of UTF-8, cut between two characters, never inside one.
     private static String asRead(String agent) {
         int bytes = 0;
