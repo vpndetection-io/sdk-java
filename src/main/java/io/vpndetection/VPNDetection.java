@@ -869,13 +869,18 @@ public final class VPNDetection implements AutoCloseable {
             try {
                 uri = new URI(baseUrl);
             } catch (URISyntaxException e) {
-                throw new IllegalArgumentException("baseUrl is not a URL: " + e.getReason(), e);
+                // Its message quotes the whole text, so it is not kept as the cause.
+                throw new IllegalArgumentException("baseUrl is not a URL: " + e.getReason());
             }
             String scheme = uri.getScheme();
             boolean web = scheme != null && (scheme.equalsIgnoreCase("http") || scheme.equalsIgnoreCase("https"));
             if (!web || uri.getHost() == null) {
                 throw new IllegalArgumentException(
                         "baseUrl must be an http or https URL with a host, such as " + DEFAULT_BASE_URL);
+            }
+            // The JDK accepts one, and fails only once a request is sent.
+            if (uri.getPort() > 0xffff) {
+                throw new IllegalArgumentException("baseUrl's port is past 65535");
             }
             return baseUrl;
         }
