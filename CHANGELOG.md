@@ -6,6 +6,7 @@ What each release changed for you, newest first. Each line is a commit's summary
 
 ### Features
 
+- Middleware: recognize 8 more crawlers ([`21cdd27`](https://github.com/vpndetection-io/sdk-java/commit/21cdd276e200ca8e37bb81df903fae6fa6aae45c))
 - Middleware: say when a crawler's agent was withheld from the lookup ([`2512061`](https://github.com/vpndetection-io/sdk-java/commit/25120617edb426097c4a073c8882a504c24e8d6a))
 - Middleware: recognize 7 more crawlers ([`44d127d`](https://github.com/vpndetection-io/sdk-java/commit/44d127d140f8f93989bcaff697beb1b7f7cb1a79))
 - Middleware: allow_bots sends the agents of 36 more crawlers ([`e6e0a8a`](https://github.com/vpndetection-io/sdk-java/commit/e6e0a8a363677624354d1356d65e8e6bfd8c9299))
@@ -30,6 +31,13 @@ What each release changed for you, newest first. Each line is a commit's summary
 
 ### Fixes
 
+- Middleware: a User-Agent holding a lone surrogate no longer throws out of evaluate ([`3b39acb`](https://github.com/vpndetection-io/sdk-java/commit/3b39acba14a01278317b78879319b111625ed74e))
+- Middleware: a null timeout is the default ([`633069e`](https://github.com/vpndetection-io/sdk-java/commit/633069e7b4b217ff09e0697e056870b20a48787a))
+- A batch ends its wait when its thread is interrupted ([`b29450f`](https://github.com/vpndetection-io/sdk-java/commit/b29450fa2dbd0449b6726ee25a958f9d3fd0addc))
+- Changing an object in an answer no longer changes the next cached one ([`5004b73`](https://github.com/vpndetection-io/sdk-java/commit/5004b7339d6461d9453b42400b93a7ec83ac3359))
+- Middleware: a condition on is_bogon matches ([`799dca1`](https://github.com/vpndetection-io/sdk-java/commit/799dca19fe323da76dfaf7709916265bf0f1ccb6))
+- Middleware: match a condition written with an enum value, and refuse a term no answer can be compared with ([`d50bfa9`](https://github.com/vpndetection-io/sdk-java/commit/d50bfa9c4ec7cbeeb25b9b89ca2e8306ad3cbd9a))
+- Read every answer as UTF-8, whatever the JVM's default charset ([`91576e2`](https://github.com/vpndetection-io/sdk-java/commit/91576e2fbd1c2add144cf5b6934be1b780e2bf1b))
 - A base URL that cannot be read keeps its login out of the error, and a port past 65535 is refused ([`e30564f`](https://github.com/vpndetection-io/sdk-java/commit/e30564fb944d8f59b255b20f48d083febec7caa1))
 - Refuse a lookup answer with any member sent as null ([`e5ecea5`](https://github.com/vpndetection-io/sdk-java/commit/e5ecea50f6cab6a7e55f3d9a5cc29a14d39b8e00))
 - A download link that cannot be fetched fails as server_error, and no error repeats it ([`7ef95e3`](https://github.com/vpndetection-io/sdk-java/commit/7ef95e371ae96463746c6d5790a408f98d2fc645))
