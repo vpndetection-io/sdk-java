@@ -1,5 +1,9 @@
 package io.vpndetection;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import io.vpndetection.internal.ApiClient;
 import io.vpndetection.model.AbuseContact;
 import io.vpndetection.model.Asn;
 import io.vpndetection.model.BitTorrentDetail;
@@ -38,6 +42,10 @@ import java.util.Optional;
  * it is false. A populated one carries every key your plan answers.
  */
 public final class Result {
+    // Nulls written too, so a member left out stays left out rather than taking the model's default.
+    private static final ObjectMapper COPIER =
+            ApiClient.createDefaultObjectMapper().setSerializationInclusion(JsonInclude.Include.ALWAYS);
+
     private final LookupResponse raw;
     private final boolean bogon;
 
@@ -48,6 +56,12 @@ public final class Result {
 
     static Result of(LookupResponse body) {
         return new Result(body, Boolean.TRUE.equals(body.getIsBogon()));
+    }
+
+    // With models of its own. The generated models have setters, so what the cache or a shared request
+    // keeps is never an object a caller holds.
+    Result copy() {
+        return new Result(COPIER.convertValue(raw, LookupResponse.class), bogon);
     }
 
     /**

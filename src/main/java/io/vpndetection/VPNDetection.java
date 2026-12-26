@@ -190,7 +190,7 @@ public final class VPNDetection implements AutoCloseable {
                 // the board, so a miss here with nothing on the board means nobody is asking.
                 Result hit = cache.getIfPresent(key);
                 if (hit != null) {
-                    return hit;
+                    return hit.copy();
                 }
                 flight = flights.get(key);
                 if (flight == null) {
@@ -221,7 +221,7 @@ public final class VPNDetection implements AutoCloseable {
         Result result = Wire.execute(retries(options),
                 () -> Result.of(Wire.answer(wire.lookupIpWithHttpInfo(key.ip(), null), "lookup answer")));
         if (cache != null) {
-            cache.put(key, result);
+            cache.put(key, result.copy());
         }
         return result;
     }
@@ -230,7 +230,7 @@ public final class VPNDetection implements AutoCloseable {
     // failure, and an interrupted leader surfaces as a CancellationException, meaning ask again.
     private static Result await(CompletableFuture<Result> flight) {
         try {
-            return flight.get();
+            return flight.get().copy();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new VPNDetectionException(ErrorKind.NETWORK, "interrupted while waiting for a lookup", e);
@@ -258,7 +258,7 @@ public final class VPNDetection implements AutoCloseable {
             }
         }
         if (result != null) {
-            flight.complete(result);
+            flight.complete(result.copy());
         } else if (error == null || Thread.currentThread().isInterrupted()) {
             flight.cancel(false);
         } else {
@@ -416,7 +416,7 @@ public final class VPNDetection implements AutoCloseable {
                 synchronized (flights) {
                     Result hit = cache.getIfPresent(key);
                     if (hit != null) {
-                        answers.put(key, entryOf(hit));
+                        answers.put(key, entryOf(hit.copy()));
                         continue;
                     }
                     CompletableFuture<Result> inAir = flights.get(key);
@@ -707,7 +707,7 @@ public final class VPNDetection implements AutoCloseable {
             if (answer != null) {
                 Result result = Result.of(answer);
                 if (cache != null) {
-                    cache.put(key, result);
+                    cache.put(key, result.copy());
                 }
                 out.put(key, entryOf(result));
                 continue;

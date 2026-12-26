@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -149,7 +148,7 @@ final class CappedAnswerTest {
             VPNDetectionException second = assertThrows(VPNDetectionException.class, () -> client.lookup(IP));
 
             assertCapped(second, "from the cache");
-            assertSame(first.result().orElseThrow(), second.result().orElseThrow(), "the cached answer");
+            assertEquals(first.result().orElseThrow(), second.result().orElseThrow(), "the cached answer");
             assertEquals(1, http.calls.size(), "the second raise was answered from the cache");
             BatchResult entry = client.lookupBatch(List.of(IP)).get(IP);
             assertCapped(entry.error().orElseThrow(), "a batch entry from the cache");
@@ -216,7 +215,7 @@ final class CappedAnswerTest {
 
             assertNamed(second, "a lookup from the cache");
             assertNamed(entry.error().orElseThrow(), "a batch entry from the cache");
-            assertSame(first.result().orElseThrow(), second.result().orElseThrow(), "the cached answer");
+            assertEquals(first.result().orElseThrow(), second.result().orElseThrow(), "the cached answer");
             assertEquals(1, http.calls.size(), "every hit after the first was answered from the cache");
         }
     }
