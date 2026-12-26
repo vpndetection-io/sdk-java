@@ -236,6 +236,11 @@ public final class VPNDetection implements AutoCloseable {
             throw new VPNDetectionException(ErrorKind.NETWORK, "interrupted while waiting for a lookup", e);
         } catch (ExecutionException e) {
             Throwable cause = e.getCause();
+            // A batch lands a capped entry as its failure, which carries the answer: each waiter
+            // raises its own, over its own copy.
+            if (cause instanceof CappedAnswerException capped) {
+                throw new CappedAnswerException(capped.result().orElseThrow().copy());
+            }
             if (cause instanceof RuntimeException runtime) {
                 throw runtime;
             }
