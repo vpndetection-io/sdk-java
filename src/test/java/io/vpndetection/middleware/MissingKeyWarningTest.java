@@ -63,6 +63,7 @@ class MissingKeyWarningTest {
             String line = warnings.get(0);
             assertTrue(line.contains(noKey.get("names").asText()), line);
             assertTrue(line.contains("Options.apiKey"), line);
+            assertTrue(line.contains("vpndetection.api-key"), "what a Spring Boot app sets: " + line);
             assertTrue(line.contains("https://app.vpndetection.io"), line);
             assertTrue(line.contains("may never match"), line);
             assertFalse(line.chars().anyMatch(Character::isDigit), "no figure: " + line);

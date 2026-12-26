@@ -110,7 +110,8 @@ public final class Core<R> {
         // client of the caller's is the caller's to judge.
         if (options.client == null && (options.apiKey == null || options.apiKey.isBlank())) {
             warn("vpndetection: the middleware has no API key, so a block condition may never match. Set one "
-                    + "with Options.apiKey; yours is at https://app.vpndetection.io.");
+                    + "with Options.apiKey (vpndetection.api-key in Spring Boot); yours is at "
+                    + "https://app.vpndetection.io.");
         }
     }
 
