@@ -96,6 +96,14 @@ if ! grep -q '^  private List<WebDetail> web;$' "$LOOKUP" ; then
     echo "could not start ${LOOKUP}'s web as null: its declaration changed shape" >&2
     exit 1
 fi
+# The generator decodes every body in the JVM's default charset, which turns text past ASCII into
+# replacement characters where that is not UTF-8, as on Java 17 under LANG=C. The API answers UTF-8.
+sed -i -E 's/new String\(([A-Za-z]+)\.readAllBytes\(\)\)/new String(\1.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)/g' \
+    src/main/java/io/vpndetection/api/*.java
+if grep -n 'new String([^,]*readAllBytes())' src/main/java/io/vpndetection/api/*.java ; then
+    echo "a body is still decoded in the default charset: its line changed shape" >&2
+    exit 1
+fi
 rm -rf .gen
 echo "regenerated src/main/java/io/vpndetection/{internal,api,model} from spec/openapi.yaml"
 grep -m1 '^  version:' spec/openapi.yaml
