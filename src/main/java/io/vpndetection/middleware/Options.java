@@ -64,9 +64,10 @@ public final class Options<R> {
     /**
      * How long a lookup may hold the request. Defaults to 2500ms, a much tighter bound than the
      * client's own, and applied per lookup, so it holds for a {@link #client} you pass in as well.
+     * Null is the default.
      */
     public Options<R> timeout(Duration timeout) {
-        this.timeout = timeout;
+        this.timeout = timeout == null ? DEFAULT_TIMEOUT : timeout;
         return this;
     }
 
