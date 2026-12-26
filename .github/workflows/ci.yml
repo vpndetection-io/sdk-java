@@ -10,8 +10,8 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        # The floor the library targets, and each LTS after it.
-        java: ['17', '21', '25']
+        # The floor the library targets, each LTS after it, and the newest release.
+        java: ['17', '21', '25', '27']
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
