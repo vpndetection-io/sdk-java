@@ -370,7 +370,9 @@ public final class VPNDetection implements AutoCloseable {
      * or more addresses is a {@link ErrorKind#BAD_REQUEST} (HTTP 402). A request of one address is
      * answered as its lookup would be. An entry whose answer's {@code cap_reached}
      * is true is that entry's failure, a {@link CappedAnswerException} with the answer as {@link
-     * CappedAnswerException#result()}, as a failing address's is; the batch still returns.
+     * CappedAnswerException#result()}, as a failing address's is; the batch still returns. Interrupting
+     * the calling thread ends the wait: each address not yet answered carries a {@link
+     * ErrorKind#NETWORK} error, and the thread stays interrupted.
      */
     public LinkedHashMap<String, BatchResult> lookupBatch(Collection<String> ips, BatchOptions options) {
         Objects.requireNonNull(ips, "ips");
@@ -435,12 +437,13 @@ public final class VPNDetection implements AutoCloseable {
         LookupWireApi wire = lookupApi(options, null);
         int callRetries = retries(options);
         try {
-            List<CompletableFuture<Map<Key, BatchResult>>> chunks = new ArrayList<>();
-            for (List<Key> chunk : chunks(pending)) {
-                chunks.add(submit(limit, chunk, wire, callRetries, boarded));
+            List<List<Key>> requests = chunks(pending);
+            List<CompletableFuture<Map<Key, BatchResult>>> sent = new ArrayList<>();
+            for (List<Key> chunk : requests) {
+                sent.add(submit(limit, chunk, wire, callRetries, boarded));
             }
-            for (CompletableFuture<Map<Key, BatchResult>> chunk : chunks) {
-                answers.putAll(chunk.join());
+            for (int i = 0; i < sent.size(); i++) {
+                answers.putAll(awaitChunk(sent.get(i), requests.get(i)));
             }
         } catch (RuntimeException | Error e) {
             // A chunk that never answered still releases whoever waits on its addresses. Landing
@@ -454,6 +457,21 @@ public final class VPNDetection implements AutoCloseable {
             out.put(ip, answers.get(keyOf.get(ip)));
         }
         return out;
+    }
+
+    // Interruptible, as a lookup's wait is. The request itself runs on, and caches what it is answered.
+    private static Map<Key, BatchResult> awaitChunk(CompletableFuture<Map<Key, BatchResult>> sent,
+            List<Key> chunk) {
+        try {
+            sent.get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return failedChunk(chunk,
+                    new VPNDetectionException(ErrorKind.NETWORK, "interrupted while waiting for a batch", e));
+        } catch (ExecutionException e) {
+            // join() below throws it.
+        }
+        return sent.join();
     }
 
     // Chunks of up to 1000 that each hold an address once, since a request keys its answers and its
