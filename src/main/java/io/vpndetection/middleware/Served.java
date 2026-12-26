@@ -29,6 +29,8 @@ final class Served {
     static Map<String, Object> of(Result result) {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("ip", result.ip());
+        // On every answer, so a condition naming it is never a member the plan leaves out.
+        out.put("is_bogon", result.isBogon());
         put(out, "is_vpn", result.isVpn());
         put(out, "is_hosting", result.isHosting());
         put(out, "is_relay", result.isRelay());

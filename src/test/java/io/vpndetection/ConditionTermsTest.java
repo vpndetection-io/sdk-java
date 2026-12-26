@@ -46,6 +46,13 @@ class ConditionTermsTest {
                 "is_vpn", true, "is_tor", false))));
     }
 
+    // Every public visitor's answer carries no is_bogon here, which is not a member a plan leaves out.
+    @Test
+    void aConditionOnIsBogonMatchesABogonAndNoPublicAddress() {
+        assertTrue(evaluate(Map.of("is_bogon", true), "10.0.0.1").isBlocked());
+        assertFalse(evaluate(Map.of("is_bogon", true), PUBLIC).isBlocked());
+    }
+
     private static Lookup evaluate(Map<String, Object> condition, String ip) {
         return core(condition).evaluate(ip);
     }
