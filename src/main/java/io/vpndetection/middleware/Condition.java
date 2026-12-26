@@ -1,8 +1,10 @@
 package io.vpndetection.middleware;
 
 import io.vpndetection.Result;
+import io.vpndetection.model.UserAgentVerdict;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -37,7 +39,8 @@ import java.util.Set;
  * meaning any-of, a {@link Bound} comparing a number, or a nested condition. Against a member the
  * answer holds as a list ({@code web}'s rows, {@code pubproxy.protocols}, {@code bot.agents}) a
  * value matches when any one element matches it, so {@code Map.of("web", Map.of("port", 443))}
- * needs a row on port 443, and every member of a nested condition has to match that same row. A
+ * needs a row on port 443, and every member of a nested condition has to match that same row. One
+ * of the API's enum values, such as {@code VerdictEnum.SPOOFED}, stands for its string. A
  * member set to {@code false} or {@code null} is ignored entirely - a condition states the positive
  * signals you act on, so there is no way to write "block when this is false", which would otherwise
  * read as blocking everybody.
@@ -122,8 +125,8 @@ public final class Condition {
     }
 
     /**
-     * Refuse a condition that constrains nothing, holds a {@link Bound} with a NaN limit, or writes a
-     * bound as a plain map.
+     * Refuse a condition that constrains nothing, holds a value of a type no answer can be compared
+     * with (an array, say), holds a {@link Bound} with a NaN limit, or writes a bound as a plain map.
      *
      * <p>Ignoring {@code false} means {@code {"is_vpn": false}} and an empty map have no terms left
      * to satisfy, so they would match every answer and block all traffic. Nobody writes that on
@@ -132,7 +135,7 @@ public final class Condition {
      * <p>Every comparison with NaN is false, so a NaN limit made a bound hold for every answer
      * carrying the member, or for none. A map such as {@code {"gte": 5}} reads as a nested condition
      * on a member named {@code gte}, which no answer holds, so it never matched: write it as {@code
-     * Bound.gte(5)}. Both refusals name the member's path.
+     * Bound.gte(5)}. Each refusal of a term names the member's path.
      */
     public static void validate(List<Map<String, Object>> conditions) {
         if (conditions == null) {
@@ -145,11 +148,11 @@ public final class Condition {
                                 + "block every request; a member set to false or null is ignored, "
                                 + "so state the positive signals you act on");
             }
-            refuseUnusableBounds(one, "");
+            refuseUnusableTerms(one, "");
         }
     }
 
-    private static void refuseUnusableBounds(Object condition, String path) {
+    private static void refuseUnusableTerms(Object condition, String path) {
         if (condition instanceof Bound bound) {
             String side = bound.nanSide();
             if (side != null) {
@@ -166,14 +169,28 @@ public final class Condition {
                                 + "Bound.gte(5)");
             }
             for (Map.Entry<?, ?> entry : map.entrySet()) {
-                refuseUnusableBounds(entry.getValue(), path.isEmpty() ? String.valueOf(entry.getKey())
+                refuseUnusableTerms(entry.getValue(), path.isEmpty() ? String.valueOf(entry.getKey())
                         : path + "." + entry.getKey());
             }
         } else if (condition instanceof Collection<?> anyOf) {
             for (Object entry : anyOf) {
-                refuseUnusableBounds(entry, path);
+                refuseUnusableTerms(entry, path);
             }
+        } else if (condition != null && !(condition instanceof Boolean || condition instanceof String
+                || condition instanceof Number || isApiValue(condition))) {
+            throw new IllegalArgumentException(
+                    "vpndetection: block condition " + path + " holds a " + condition.getClass().getSimpleName()
+                            + ", which no answer can be compared with; write a string, a number, a boolean, a "
+                            + "Bound, one of the API's enum values, a nested map or a List of these");
         }
+    }
+
+    // An answer's enum is a class of the model package with a fromValue, and its toString is the
+    // string the API sends.
+    private static boolean isApiValue(Object term) {
+        Class<?> type = term.getClass();
+        return type.getPackageName().equals(UserAgentVerdict.class.getPackageName())
+                && Arrays.stream(type.getMethods()).anyMatch(method -> method.getName().equals("fromValue"));
     }
 
     // A map of nothing but bound operators names no member any answer holds.
@@ -256,6 +273,9 @@ public final class Condition {
             @SuppressWarnings("unchecked")
             Map<String, Object> typed = (Map<String, Object>) nested;
             return matchesObject(typed, got);
+        }
+        if (want != null && isApiValue(want)) {
+            return matchesValue(want.toString(), got);
         }
         if (want instanceof String text) {
             // Providers are lowercase slugs on the wire and a caller should not have to know that,
