@@ -99,6 +99,18 @@ class NotAddressTest {
         }
     }
 
+    // Its digits read as private space, and it is still no address: sent, not answered here.
+    @Test
+    void aBatchSendsAnIpv4LeadingZeroRatherThanAnsweringItAsPrivate() {
+        StubHttpClient http = StubHttpClient.of(Map.of());
+        try (VPNDetection client = VPNDetection.builder().httpClient(http).retries(0).build()) {
+            BatchResult entry = client.lookupBatch(List.of("010.8.8.8")).get("010.8.8.8");
+
+            assertEquals(List.of("010.8.8.8"), http.batchIps);
+            assertTrue(entry.error().isPresent(), String.valueOf(entry));
+        }
+    }
+
     @Test
     void aBatchStillSendsSuchAnEntryAndHandsBackItsError() {
         StubHttpClient http = StubHttpClient.of(Map.of());

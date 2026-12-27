@@ -161,14 +161,15 @@ public final class VPNDetection implements AutoCloseable {
         // Judged, cached and sent as the IPv4 address it carries, if it is mapped, and as one text
         // whatever the spelling of an IPv6 address; a bogon answers with the address as it was read.
         String carried = Bogon.unmapped(ip);
+        // The address is a path of its own on the API, so a few words are other calls: "myip" answers
+        // for the caller. The text is left out of the message, since a visitor may have written it.
+        // Asked before the bogon check, which reads "010.8.8.8" as private space.
+        if (!Bogon.isAddress(carried)) {
+            throw new VPNDetectionException(ErrorKind.BAD_REQUEST, "not a valid IP address");
+        }
         if (Bogon.isBogon(carried)) {
             // Answered here, so it carries no user agent verdict and sends nothing.
             return Result.bogon(carried);
-        }
-        // The address is a path of its own on the API, so a few words are other calls: "myip" answers
-        // for the caller. The text is left out of the message, since a visitor may have written it.
-        if (!Bogon.isAddress(carried)) {
-            throw new VPNDetectionException(ErrorKind.BAD_REQUEST, "not a valid IP address");
         }
         return lookup(new Key(Bogon.canonical(carried), agentOf(options.userAgentOrNull())), options);
     }
@@ -415,7 +416,8 @@ public final class VPNDetection implements AutoCloseable {
         Map<Key, CompletableFuture<Result>> joined = new LinkedHashMap<>();
         Map<Key, CompletableFuture<Result>> boarded = new HashMap<>();
         for (Key key : unique) {
-            if (Bogon.isBogon(key.ip())) {
+            // What is no address is sent, so the API's refusal comes back under it.
+            if (Bogon.isAddress(key.ip()) && Bogon.isBogon(key.ip())) {
                 answers.put(key, BatchResult.found(Result.bogon(key.ip())));
                 continue;
             }
