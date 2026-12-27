@@ -186,20 +186,24 @@ public final class VPNDetection implements AutoCloseable {
         }
         CompletableFuture<Result> led;
         while (true) {
-            CompletableFuture<Result> flight;
+            CompletableFuture<Result> flight = null;
+            Result hit;
             synchronized (flights) {
                 // Checked under the lock: a request that lands caches its answer before it leaves
                 // the board, so a miss here with nothing on the board means nobody is asking.
-                Result hit = cache.getIfPresent(key);
-                if (hit != null) {
-                    return hit.copy();
+                hit = cache.getIfPresent(key);
+                if (hit == null) {
+                    flight = flights.get(key);
+                    if (flight == null) {
+                        led = new CompletableFuture<>();
+                        flights.put(key, led);
+                        break;
+                    }
                 }
-                flight = flights.get(key);
-                if (flight == null) {
-                    led = new CompletableFuture<>();
-                    flights.put(key, led);
-                    break;
-                }
+            }
+            // Copied outside the lock, which every address shares.
+            if (hit != null) {
+                return hit.copy();
             }
             try {
                 return await(flight);
@@ -423,20 +427,23 @@ public final class VPNDetection implements AutoCloseable {
                 continue;
             }
             if (cache != null) {
+                Result hit;
                 synchronized (flights) {
-                    Result hit = cache.getIfPresent(key);
-                    if (hit != null) {
-                        answers.put(key, entryOf(hit.copy()));
-                        continue;
+                    hit = cache.getIfPresent(key);
+                    if (hit == null) {
+                        CompletableFuture<Result> inAir = flights.get(key);
+                        if (inAir != null) {
+                            joined.put(key, inAir);
+                            continue;
+                        }
+                        CompletableFuture<Result> flight = new CompletableFuture<>();
+                        flights.put(key, flight);
+                        boarded.put(key, flight);
                     }
-                    CompletableFuture<Result> inAir = flights.get(key);
-                    if (inAir != null) {
-                        joined.put(key, inAir);
-                        continue;
-                    }
-                    CompletableFuture<Result> flight = new CompletableFuture<>();
-                    flights.put(key, flight);
-                    boarded.put(key, flight);
+                }
+                if (hit != null) {
+                    answers.put(key, entryOf(hit.copy()));
+                    continue;
                 }
             }
             pending.add(key);
