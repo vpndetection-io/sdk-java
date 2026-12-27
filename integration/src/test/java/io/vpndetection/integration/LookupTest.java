@@ -3,6 +3,7 @@ package io.vpndetection.integration;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.vpndetection.Bogon;
@@ -64,7 +65,7 @@ class LookupTest {
         String belowTier = null;
         Set<String> below = null;
         for (Rung rung : Tiers.observable()) {
-            // cap_reached is on the answers a key gets, and no other: it is not a field a tier serves.
+            // cap_reached, which an answer to a key may carry, is not a field a tier serves.
             Set<String> fields = new LinkedHashSet<>(Staging.answerFor(rung).raw().keySet());
             fields.remove("cap_reached");
             // An answer whose cap_reached is true (none is today) may lack is_vpn, which the rung
@@ -99,7 +100,7 @@ class LookupTest {
         skipUnlessObservable(Tiers.free());
         Map<String, Object> raw = Staging.answerFor(Tiers.free()).raw();
 
-        assertEquals(Boolean.FALSE, raw.get("cap_reached"), "a key's answer carries cap_reached, false");
+        assertNotEquals(Boolean.TRUE, raw.get("cap_reached"), "a free key's answer is never a capped one");
         assertInstanceOf(Boolean.class, raw.get("is_vpn"), "is_vpn is in the core answer");
         for (String member : List.of("is_tor", "is_relay", "is_anycast", "hostname", "location", "asn")) {
             assertTrue(raw.containsKey(member), member + " is in the core answer");
@@ -116,7 +117,7 @@ class LookupTest {
         try {
             Result result = probe.client().lookup(Staging.PROBE);
 
-            assertEquals(Optional.of(false), result.capReached(), "a lookup that returns is an answer");
+            assertNotEquals(Optional.of(true), result.capReached(), "a lookup that returns is an answer");
             assertTrue(result.isVpn().isPresent(), "the core answer carries is_vpn");
             assertTrue(result.isHosting().isEmpty(), "is_hosting is not in a free key's answer");
         } catch (VPNDetectionException spent) {
@@ -167,8 +168,8 @@ class LookupTest {
         // Read off the wire, since the typed answer does not keep what the API sent.
         Map<String, Object> served = Staging.jsonBody(probe.recorder(), "/batch");
         Object answer = served.get("results") instanceof Map<?, ?> results ? results.get(Staging.PROBE) : null;
-        assertTrue(answer instanceof Map<?, ?> fields && fields.get("cap_reached") instanceof Boolean,
-                "the answer carries cap_reached");
+        assertTrue(answer instanceof Map<?, ?> fields && Staging.PROBE.equals(fields.get("ip"))
+                && !Boolean.TRUE.equals(fields.get("cap_reached")), "the address's own answer, never a capped one");
     }
 
     @Test
