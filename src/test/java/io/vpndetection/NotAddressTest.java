@@ -19,6 +19,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletionException;
@@ -108,6 +109,22 @@ class NotAddressTest {
 
             assertEquals(List.of("010.8.8.8"), http.batchIps);
             assertTrue(entry.error().isPresent(), String.valueOf(entry));
+        }
+    }
+
+    // A null is sent like any text that is no address. The other addresses are boarded before it is read,
+    // so a throw there would leave every later lookup of one waiting for good.
+    @Test
+    void aBatchHoldingANullStillAnswersTheRest() {
+        StubHttpClient http = StubHttpClient.of(Map.of("1.1.1.1",
+                StubHttpClient.Route.ok("{\"ip\": \"1.1.1.1\", \"is_vpn\": false}")));
+        try (VPNDetection client = VPNDetection.builder().httpClient(http).retries(0).build()) {
+            BatchOptions options = new BatchOptions().userAgents(Map.of("1.1.1.1", "curl/8.0"));
+
+            var batch = client.lookupBatch(Arrays.asList("1.1.1.1", null), options);
+
+            assertTrue(batch.get("1.1.1.1").isSuccess(), String.valueOf(batch.get("1.1.1.1")));
+            assertTrue(batch.get(null).error().isPresent(), String.valueOf(batch.get(null)));
         }
     }
 

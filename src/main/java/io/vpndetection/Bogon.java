@@ -41,6 +41,9 @@ public final class Bogon {
     // Whether the API reads a text as an address: IPv4 with no leading zero, or any spelling of IPv6,
     // its zone aside.
     static boolean isAddress(String ip) {
+        if (ip == null) {
+            return false;
+        }
         String bare = withoutZone(ip);
         if (bare.indexOf(':') >= 0) {
             return isV6(bare);
