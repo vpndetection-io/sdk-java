@@ -6,6 +6,7 @@ What each release changed for you, newest first. Each line is a commit's summary
 
 ### Features
 
+- Middleware: recognize 4 more crawlers ([`7beeefa`](https://github.com/vpndetection-io/sdk-java/commit/7beeefa259c8ceb6e393c26cde3f46db0522cd93))
 - Middleware: recognize 8 more crawlers ([`21cdd27`](https://github.com/vpndetection-io/sdk-java/commit/21cdd276e200ca8e37bb81df903fae6fa6aae45c))
 - Middleware: say when a crawler's agent was withheld from the lookup ([`2512061`](https://github.com/vpndetection-io/sdk-java/commit/25120617edb426097c4a073c8882a504c24e8d6a))
 - Middleware: recognize 7 more crawlers ([`44d127d`](https://github.com/vpndetection-io/sdk-java/commit/44d127d140f8f93989bcaff697beb1b7f7cb1a79))
@@ -31,6 +32,11 @@ What each release changed for you, newest first. Each line is a commit's summary
 
 ### Fixes
 
+- An answer that cannot be read carries the status it was served with ([`df112c6`](https://github.com/vpndetection-io/sdk-java/commit/df112c6776d2eb3ccef9a4a4c06ae59f6e6f13d2))
+- authorizationUrl leaves out a login in the base URL ([`e6f44a2`](https://github.com/vpndetection-io/sdk-java/commit/e6f44a298810d60741c100435d874afbd944928d))
+- Read an IPv4 address with a leading zero as no address ([`02e3da8`](https://github.com/vpndetection-io/sdk-java/commit/02e3da8bdbe922586ebc4895a939ffd12f7d57fc))
+- Refuse a lookup answer with any member sent as null ([`f53dd1d`](https://github.com/vpndetection-io/sdk-java/commit/f53dd1d305a2187b81d454c07cd4fa3f0083c351))
+- Middleware: say at error level that the base URL is wrong when a lookup answers 404 ([`71ede33`](https://github.com/vpndetection-io/sdk-java/commit/71ede335643834ce24989d03946c300aaee4fef3))
 - Middleware: a User-Agent holding a lone surrogate no longer throws out of evaluate ([`3b39acb`](https://github.com/vpndetection-io/sdk-java/commit/3b39acba14a01278317b78879319b111625ed74e))
 - Middleware: a null timeout is the default ([`633069e`](https://github.com/vpndetection-io/sdk-java/commit/633069e7b4b217ff09e0697e056870b20a48787a))
 - A batch ends its wait when its thread is interrupted ([`b29450f`](https://github.com/vpndetection-io/sdk-java/commit/b29450fa2dbd0449b6726ee25a958f9d3fd0addc))
