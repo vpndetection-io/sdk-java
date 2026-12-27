@@ -173,6 +173,30 @@ final class UnreadableAnswerTest {
         }
     }
 
+    /** One null per case in an otherwise whole answer, so no other fault can be what refuses it. */
+    @Test
+    void aNullAnywhereInALookupAnswerIsARetriedServerError() throws IOException {
+        ObjectNode whole = (ObjectNode) MAPPER.readTree(WHOLE.get("8.8.8.8"));
+        whole.set("vpn", MAPPER.readTree("{\"provider\": \"Mullvad\"}"));
+        whole.set("company", MAPPER.readTree("{\"name\": \"Google\", \"domain\": \"google.com\"}"));
+        whole.set("location", MAPPER.readTree("{\"continent\": \"EU\", \"continent_name\": \"Europe\","
+                + "\"country\": \"AT\", \"country_name\": \"Austria\", \"timezone\": \"Europe/Vienna\","
+                + "\"currency_code\": \"EUR\", \"currency_name\": \"Euro\", \"currency_symbol\": \"\","
+                + "\"flag_emoji\": \"\", \"flag_unicode\": \"\", \"city\": \"Vienna\", \"latitude\": 48.2}"));
+        StubHttpClient http = StubHttpClient.of(
+                Map.of("8.8.8.8", StubHttpClient.Route.ok(MAPPER.writeValueAsString(whole))));
+        try (VPNDetection client = clientOn(http).retries(0).build()) {
+            assertEquals("Vienna", client.lookup("8.8.8.8").location().orElseThrow().getCity(), "it reads whole");
+        }
+        for (List<String> each : List.of(List.of("/vpn", "provider"), List.of("/location", "city"),
+                List.of("/location", "latitude"), List.of("/company", "name"), List.of("", "hostname"))) {
+            ObjectNode body = whole.deepCopy();
+            ((ObjectNode) body.at(each.get(0))).putNull(each.get(1));
+            assertRetriedServerError("8.8.8.8", MAPPER.writeValueAsString(body),
+                    each.get(0) + " " + each.get(1) + " null");
+        }
+    }
+
     /**
      * A member of the wrong type, nested or a numeric string where a number is due, is no answer
      * either: Jackson's own coercions read {@code "3"} as 3 and {@code 3} as "3".

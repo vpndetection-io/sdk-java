@@ -43,6 +43,10 @@ import io.vpndetection.model.UserAgentVerdict;
 import io.vpndetection.model.WebDetail;
 
 import java.io.IOException;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
@@ -52,7 +56,7 @@ import java.util.Set;
 
 /**
  * Refuses an answer without a member it must carry, or with a member of the wrong type, or holding
- * one the spec does not allow.
+ * one the spec does not allow. In a lookup answer that is any member sent as null, at any depth.
  *
  * <p>The generator starts every list member at an empty list and every other member at null, so
  * {@code {}} decoded as a lookup of nulls, an empty catalog or no downloads, and an entry without
@@ -102,15 +106,12 @@ final class RequiredMembers extends BeanDeserializerModifier {
             Map.entry(DbChecksums.class, List.of("md5", "sha1", "sha256", "sha512")),
             Map.entry(Download.class, List.of("dataset_id", "format", "outcome", "sample", "open", "created")));
 
-    /**
-     * The members a plan leaves out, which the spec neither requires nor allows a null in, by model: left
-     * out, one reads as null, and a null sent is no answer. Every member of a {@link LookupResponse}
-     * is one of these, so it is not listed here.
-     */
-    static final Map<Class<?>, List<String>> NOT_NULL = Map.of(Asn.class, List.of("type"));
-
     /** The members whose entries the spec types as objects, by model, which no generated type checks. */
     static final Map<Class<?>, String> OBJECT_ROWS = Map.of(DatabaseMetadata.class, "sample");
+
+    // Every model a lookup answer is made of, read off the models themselves, so one a re-pin adds is
+    // held to the same rule. The spec allows a null in none of their members.
+    private static final Set<Class<?>> LOOKUP_MODELS = modelsOf(LookupResponse.class);
 
     /**
      * The generated client's mapper, made to refuse what the generated models cannot tell apart: no
@@ -162,12 +163,29 @@ final class RequiredMembers extends BeanDeserializerModifier {
                 lists.add(property.getName());
             }
         }
-        // A lookup's schema has no nullable member: read as absent, a null "vpn" or "web" would be an answer
-        // with that member left out.
-        List<String> notNull = model == LookupResponse.class ? List.copyOf(names)
-                : NOT_NULL.getOrDefault(model, List.of());
+        // Read as a member left out, "vpn": null or a location's "city": null would be an answer.
+        List<String> notNull = LOOKUP_MODELS.contains(model) ? List.copyOf(names) : List.of();
         return new Requiring(deserializer, MEMBERS.getOrDefault(model, List.of()), notNull, Set.copyOf(lists),
                 Set.copyOf(maps), OBJECT_ROWS.get(model));
+    }
+
+    private static Set<Class<?>> modelsOf(Class<?> answer) {
+        Set<Class<?>> models = new HashSet<>();
+        List<Type> pending = new ArrayList<>(List.of(answer));
+        while (!pending.isEmpty()) {
+            Type type = pending.remove(pending.size() - 1);
+            if (type instanceof ParameterizedType generic) {
+                pending.addAll(List.of(generic.getActualTypeArguments()));
+            } else if (type instanceof Class<?> model && model.getPackageName().equals(answer.getPackageName())
+                    && !isVocabulary(model) && models.add(model)) {
+                for (Field field : model.getDeclaredFields()) {
+                    if (!Modifier.isStatic(field.getModifiers())) {
+                        pending.add(field.getGenericType());
+                    }
+                }
+            }
+        }
+        return models;
     }
 
     /**
