@@ -31,7 +31,7 @@ import org.junit.jupiter.api.Test;
 /**
  * A lookup that fails lets the request through, so each failure that a site should hear of writes one
  * line a minute naming its kind: a refused key at ERROR level, a failure that passes by itself as a
- * warning, a bad request nowhere. The clock the spacing runs on is moved rather than waited on.
+ * warning, a bad request nowhere unless it is a 404. The clock the spacing runs on is moved rather than waited on.
  */
 class FailedLookupLogTest {
     private static final JsonNode FAILED = section("failedLookups");
@@ -139,6 +139,20 @@ class FailedLookupLogTest {
         assertTrue(messages().get(0).contains("unauthorized"), messages().get(0));
         assertTrue(messages().get(1).contains("server_error"), messages().get(1));
         assertTrue(messages().get(2).contains("quota_exceeded"), messages().get(2));
+    }
+
+    // One minute for both, so a site is told once that nobody is being checked.
+    @Test
+    void aWrongBaseUrlSharesTheRefusedKeysMinute() {
+        Core<String> core = core(options(), new AtomicLong());
+
+        answer = named("wrong-base-url");
+        core.evaluate(PEERS.get(0));
+        answer = named("unknown-key");
+        core.evaluate(PEERS.get(1));
+
+        assertEquals(1, records.size(), messages().toString());
+        assertTrue(messages().get(0).contains("404"), messages().get(0));
     }
 
     @Test

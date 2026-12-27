@@ -157,8 +157,10 @@ public final class Core<R> {
      * quota_exceeded} at ERROR level, {@code unauthorized} and {@code forbidden} at ERROR level, and
      * {@code network}, {@code server_error} and {@code rate_limited} as a warning, which goes to
      * {@link Options#onWarn} when one is set. A {@code bad_request} is not logged, since a visitor
-     * can cause one. What CAN throw is a misconfiguration - a condition naming a member the plan
-     * does not serve, with {@code onMissingField} set to THROW.
+     * can cause one, but for a 404: the API answers no address with one, so the base URL names no
+     * lookup API, which is logged at ERROR level on the refused key's minute. What CAN throw is a
+     * misconfiguration - a condition naming a member the plan does not serve, with {@code
+     * onMissingField} set to THROW.
      */
     public Lookup evaluate(R request) {
         if (options.skip != null && options.skip.test(request)) {
@@ -255,7 +257,15 @@ public final class Core<R> {
                 }
             }
             case BAD_REQUEST -> {
-                // A visitor can cause one, so it writes nothing.
+                // A visitor can cause one, so it writes nothing, but for a 404: the API answers no address
+                // with one, so nobody is being checked. The URL is left out, since it can hold a login.
+                if (error.statusCode().orElse(0) == 404 && refusedKeyLine.due()) {
+                    String outcome = options.failClosed
+                            ? "requests are refused, as failClosed says" : "requests pass unchecked";
+                    LOG.log(System.Logger.Level.ERROR, "vpndetection: lookups are failing with " + kind
+                            + " and a 404, which the API answers no address with, so " + outcome
+                            + ". Check the base URL. Logged at most once a minute.");
+                }
             }
         }
     }
