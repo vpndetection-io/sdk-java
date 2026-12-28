@@ -1,5 +1,6 @@
 package io.vpndetection;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Expiry;
@@ -60,6 +61,12 @@ public final class VPNDetection implements AutoCloseable {
     // The most addresses POST /batch takes in one call; a larger batch is sent in chunks of this
     // size.
     private static final int BATCH_MAX = 1000;
+
+    // The longest body POST /batch reads: a longer one is refused whole, with a 413.
+    private static final int BATCH_MAX_BYTES = 3 * 1024 * 1024;
+
+    // A batch's body before any address is in it.
+    private static final int BATCH_EMPTY_BYTES = "{\"ips\":[],\"user_agents\":{}}".length();
 
     // The shortest TTL a cache is built with: a millisecond, below which an answer is gone before a
     // repeat can ask for it.
@@ -371,9 +378,11 @@ public final class VPNDetection implements AutoCloseable {
      * method's job, not the caller's.
      *
      * <p>Bogons are answered locally and cached answers are reused; everything else goes to the
-     * batch endpoint in chunks of up to 1000 addresses, with at most {@code concurrency} chunks in
-     * flight. Keyed by address rather than positional, so duplicates in the input collapse to a
-     * single entry and the caller never has to line two lists up. An address that fails carries its
+     * batch endpoint in chunks of up to 1000 addresses and 3 MB, with at most {@code concurrency}
+     * chunks in flight, so very long lines never fail the addresses sent beside them: one too long
+     * for any chunk is sent alone, and the API's 413 is its error. Keyed by address rather than
+     * positional, so duplicates in the input collapse to a single entry and the caller never has to
+     * line two lists up. An address that fails carries its
      * error as its value, so one bad entry cannot lose the rest of the answers: the API reports a
      * per-entry failure with the status the single lookup would have answered, and a chunk that
      * fails as a whole marks every address in it. Iteration order is the order the addresses were
@@ -489,9 +498,11 @@ public final class VPNDetection implements AutoCloseable {
         return sent.join();
     }
 
-    // Chunks of up to 1000 that each hold an address once, since a request keys its answers and its
-    // user_agents by address: one address asked with two agents goes in two requests.
-    private static List<List<Key>> chunks(List<Key> pending) {
+    // Chunks that each hold an address once, since a request keys its answers and its user_agents by
+    // address: one address asked with two agents goes in two requests. Each has at most BATCH_MAX
+    // addresses and a body the API reads, unless one address alone is past that. Measured one address
+    // at a time, so sizing never builds a body of everything passed.
+    private List<List<Key>> chunks(List<Key> pending) {
         Map<String, Integer> seen = new HashMap<>();
         List<List<Key>> rounds = new ArrayList<>();
         for (Key key : pending) {
@@ -503,11 +514,41 @@ public final class VPNDetection implements AutoCloseable {
         }
         List<List<Key>> out = new ArrayList<>();
         for (List<Key> round : rounds) {
-            for (int from = 0; from < round.size(); from += BATCH_MAX) {
-                out.add(List.copyOf(round.subList(from, Math.min(from + BATCH_MAX, round.size()))));
+            int from = 0;
+            long bytes = BATCH_EMPTY_BYTES;
+            for (int i = 0; i < round.size(); i++) {
+                long entry = bytesOf(round.get(i));
+                if (i > from && (i - from == BATCH_MAX || bytes + entry > BATCH_MAX_BYTES)) {
+                    out.add(List.copyOf(round.subList(from, i)));
+                    from = i;
+                    bytes = BATCH_EMPTY_BYTES;
+                }
+                bytes += entry;
             }
+            out.add(List.copyOf(round.subList(from, round.size())));
         }
         return out;
+    }
+
+    // What one address adds to a batch's body: its text and a comma in `ips`, and the text again
+    // beside its agent in `user_agents`.
+    private long bytesOf(Key key) {
+        long ip = sentBytes(key.ip());
+        return ip + 1 + (key.agent() == null ? 0 : ip + sentBytes(key.agent()) + 2);
+    }
+
+    // What `text` takes in a request body, quoted and escaped by the mapper the body goes through. One
+    // longer than any body is not written, since it goes alone whatever it comes to; a null, which
+    // goes out as `null`, is four bytes.
+    private long sentBytes(String text) {
+        if (text != null && text.length() > BATCH_MAX_BYTES) {
+            return text.length();
+        }
+        try {
+            return api.getObjectMapper().writeValueAsBytes(text).length;
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("a string could not be written as JSON", e);
+        }
     }
 
     public CompletableFuture<LinkedHashMap<String, BatchResult>> lookupBatchAsync(Collection<String> ips) {
@@ -963,7 +1004,7 @@ public final class VPNDetection implements AutoCloseable {
             return this;
         }
 
-        /** Concurrent batch requests - chunks of up to 1000 addresses - during a batch. Default 8. */
+        /** Concurrent batch requests, chunks of up to 1000 addresses and 3 MB, during a batch. Default 8. */
         public Builder concurrency(int concurrency) {
             if (concurrency < 1) {
                 throw new IllegalArgumentException("concurrency must be at least 1");

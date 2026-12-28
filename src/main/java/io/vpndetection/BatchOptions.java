@@ -15,7 +15,7 @@ public final class BatchOptions extends LookupOptions {
     private Map<String, String> userAgents = Map.of();
 
     /**
-     * Concurrent batch requests - chunks of up to 1000 addresses - for THIS batch only. Below 1, the
+     * Concurrent batch requests - chunks of up to 1000 addresses and 3 MB - for THIS batch only. Below 1, the
      * batch is refused as {@link ErrorKind#BAD_REQUEST} before any request.
      */
     public BatchOptions concurrency(int concurrency) {

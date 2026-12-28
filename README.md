@@ -140,7 +140,7 @@ answers.forEach((ip, answer) -> {
 });
 ```
 
-The map keeps your order and holds each address once. An address that failed carries its own exception, so a typo on line 40 costs you line 40, and a quota that runs out halfway still leaves you everything answered before it. Underneath, the list goes out in pieces of 1,000 with eight in flight, which `.concurrency(4)` on the options lowers.
+The map keeps your order and holds each address once. An address that failed carries its own exception, so a typo on line 40 costs you line 40, and a quota that runs out halfway still leaves you everything answered before it. Underneath, the list goes out in pieces of up to 1,000 addresses and 3 MB with eight in flight, which `.concurrency(4)` on the options lowers.
 
 ## Tell Googlebot from someone claiming to be it
 
