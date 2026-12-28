@@ -104,6 +104,16 @@ if grep -n 'new String([^,]*readAllBytes())' src/main/java/io/vpndetection/api/*
     echo "a body is still decoded in the default charset: its line changed shape" >&2
     exit 1
 fi
+# The generator prints every member, so a logged token answer held both tokens and the API key.
+TOKEN="src/main/java/io/vpndetection/model/TokenResponse.java"
+for member in accessToken refreshToken apikey ; do
+    hidden="append(${member} == null ? \"null\" : \"[hidden]\")"
+    sed -i "s|append(toIndentedString(${member}))|${hidden}|" "$TOKEN"
+    if ! grep -qF "$hidden" "$TOKEN" ; then
+        echo "could not hide ${member} in ${TOKEN}'s toString: its line changed shape" >&2
+        exit 1
+    fi
+done
 rm -rf .gen
 echo "regenerated src/main/java/io/vpndetection/{internal,api,model} from spec/openapi.yaml"
 grep -m1 '^  version:' spec/openapi.yaml
