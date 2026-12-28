@@ -1,6 +1,8 @@
 package io.vpndetection;
 
+import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.Expiry;
@@ -73,6 +75,8 @@ public final class VPNDetection implements AutoCloseable {
     private static final Duration MIN_CACHE_TTL = Duration.ofMillis(1);
 
     private final ApiClient api;
+    // The client's mapper, to size a batch with: getObjectMapper() hands out a new copy each time.
+    private final ObjectMapper mapper;
     private final LookupWireApi lookupApi;
     private final EntitlementWireApi entitlementApi;
     private final DatabaseApi database;
@@ -93,7 +97,8 @@ public final class VPNDetection implements AutoCloseable {
     private VPNDetection(Builder b) {
         HttpClient http = new DeadlineHttpClient(b.httpClient != null ? b.httpClient : defaultHttpClient());
         this.api = new ApiClient(new FixedHttpClientBuilder(http),
-                RequiredMembers.configure(ApiClient.createDefaultObjectMapper()), b.baseUrl);
+                readingLongNames(RequiredMembers.configure(ApiClient.createDefaultObjectMapper())), b.baseUrl);
+        this.mapper = api.getObjectMapper();
         api.setReadTimeout(b.requestTimeout);
         api.setResponseInterceptor(response -> Wire.ANSWERED.set(response.statusCode()));
         if (b.apiKey != null) {
@@ -545,7 +550,7 @@ public final class VPNDetection implements AutoCloseable {
             return text.length();
         }
         try {
-            return api.getObjectMapper().writeValueAsBytes(text).length;
+            return mapper.writeValueAsBytes(text).length;
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("a string could not be written as JSON", e);
         }
@@ -647,6 +652,15 @@ public final class VPNDetection implements AutoCloseable {
             throw new IllegalArgumentException(name + " is too long to count in nanoseconds", tooLong);
         }
         return value;
+    }
+
+    // A batch's errors are keyed by each address as sent, and Jackson refuses a member name past 50,000
+    // characters, which failed every address answered beside such a line.
+    private static ObjectMapper readingLongNames(ObjectMapper mapper) {
+        JsonFactory factory = mapper.getFactory();
+        factory.setStreamReadConstraints(
+                factory.streamReadConstraints().rebuild().maxNameLength(BATCH_MAX_BYTES).build());
+        return mapper;
     }
 
     private int retries(LookupOptions options) {

@@ -66,6 +66,22 @@ class BatchBytesTest {
         }
     }
 
+    // The answer is keyed by each address as sent, and Jackson refuses a name past 50,000 characters
+    // unless told otherwise.
+    @Test
+    void aLineTooLongForAMemberNameFailsAloneToo() throws IOException {
+        String line = "x".repeat(60_000);
+
+        try (Api api = new Api(); VPNDetection client = api.client()) {
+            Map<String, BatchResult> answers = client.lookupBatch(List.of(address(0), line, address(1)));
+
+            assertTrue(answers.get(address(0)).isSuccess(), answers.get(address(0)).toString());
+            assertTrue(answers.get(address(1)).isSuccess(), answers.get(address(1)).toString());
+            assertEquals(400, answers.get(line).error().orElseThrow().statusCode().orElseThrow());
+            assertEquals(1, api.sizes.size());
+        }
+    }
+
     // An agent is sent beside its address, and JSON writes `"` as two bytes and `é` as two: counted
     // as one each, these would all go in one request past the limit.
     @Test
