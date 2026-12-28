@@ -34,6 +34,7 @@ What each release changed for you, newest first. Each line is a commit's summary
 
 ### Fixes
 
+- Keep a device code and an API key out of printed answers ([`52f879f`](https://github.com/vpndetection-io/sdk-java/commit/52f879f3dc12702c23dbd18d5adf8a2bb4d78f61))
 - Keep tokens and the API key out of a printed TokenResponse ([`84cba7c`](https://github.com/vpndetection-io/sdk-java/commit/84cba7c8cedcebff034ac852534828fb3ad9d28b))
 - Downloads: hand back only a whole http or https link ([`aeea0e3`](https://github.com/vpndetection-io/sdk-java/commit/aeea0e3118757bf4b4d0439b40b6ea89505bba6e))
 - Batches: cut requests by size too, so over-long lines fail alone ([`5c38525`](https://github.com/vpndetection-io/sdk-java/commit/5c3852535f5ae454f632b9a07561a05246b7e2b7))
