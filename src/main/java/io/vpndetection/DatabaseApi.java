@@ -14,8 +14,10 @@ import io.vpndetection.model.Database;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.net.URL;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -229,7 +231,7 @@ public final class DatabaseApi {
      * something a library can lean on.
      */
     private HttpResponse<InputStream> fetchDatasetFile(String id, DatabaseFormat format, DownloadOptions options) {
-        HttpRequest request = HttpRequest.newBuilder(URI.create(downloadUrl(id, format, options))).GET().build();
+        HttpRequest request = transferRequest(downloadUrl(id, format, options));
         return Wire.retrying(retries, () -> {
             HttpResponse<InputStream> response;
             try {
@@ -254,16 +256,27 @@ public final class DatabaseApi {
         });
     }
 
-    // `http://host...` or `https://host...`, the whole of one: a path or a scheme-relative reference
-    // means nothing to a caller handed it, and the JDK refuses a port past 65535 only as it sends.
+    // `http://host...` or `https://host...`: a path, a scheme-relative reference or another scheme
+    // means nothing to a caller handed it. Read as java.net.URL reads it, which takes a host with an
+    // underscore, or a character URI refuses, that another program fetches.
     private static boolean isWholeUrl(String link) {
         try {
-            URI url = new URI(link);
-            String scheme = url.getScheme();
-            return scheme != null && (scheme.equalsIgnoreCase("http") || scheme.equalsIgnoreCase("https"))
-                    && url.getHost() != null && url.getPort() <= 0xffff;
-        } catch (URISyntaxException quotesTheLink) {
+            URL url = new URL(link);
+            String scheme = url.getProtocol();
+            return (scheme.equals("http") || scheme.equals("https"))
+                    && !url.getHost().isEmpty() && url.getPort() <= 0xffff;
+        } catch (MalformedURLException quotesTheLink) {
             return false;
+        }
+    }
+
+    // The request for a download link. Its failure names neither the link nor the JDK's own words for
+    // it, which quote the link: the link's query is what opens the file.
+    private static HttpRequest transferRequest(String location) {
+        try {
+            return HttpRequest.newBuilder(new URI(location)).GET().build();
+        } catch (URISyntaxException | IllegalArgumentException quotesTheLink) {
+            throw new VPNDetectionException(ErrorKind.SERVER_ERROR, "the download link is not a URL");
         }
     }
 

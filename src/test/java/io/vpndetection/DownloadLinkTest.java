@@ -65,8 +65,7 @@ class DownloadLinkTest {
     @Test
     void aLinkThatIsNoWholeUrlIsNeverHandedBack() {
         for (String link : List.of("/dl/x", "//storage.test/x", "x", "http:x", "http:/storage.test/x", "http:///x",
-                "http://:80/x", "file:///x", "ftp://storage.test/x", "http://storage.test:99999/x",
-                "http://storage.test/a file")) {
+                "http://:80/x", "file:///x", "ftp://storage.test/x", "http://storage.test:99999/x")) {
             StubHttpClient http = redirecting(link + QUERY);
             try (VPNDetection client = VPNDetection.builder().httpClient(http).retries(1).build()) {
                 VPNDetectionException e = assertThrows(VPNDetectionException.class,
@@ -84,7 +83,8 @@ class DownloadLinkTest {
 
     @Test
     void aWholeLinkIsHandedBackAsServed() {
-        for (String link : List.of("http://storage.test/x", "HTTPS://storage.test/x", "http://[::1]:9000/x")) {
+        for (String link : List.of("http://storage.test/x", "HTTPS://storage.test/x", "http://[::1]:9000/x",
+                "http://minio_storage:9000/x", "https://my_bucket.storage.test/a|b c")) {
             try (VPNDetection client = VPNDetection.builder().httpClient(redirecting(link + QUERY)).build()) {
                 assertEquals(link + QUERY, client.database().downloadUrl("vpn", DatabaseFormat.CSVGZ));
             }
