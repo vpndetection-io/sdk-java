@@ -6,6 +6,8 @@ What each release changed for you, newest first. Each line is a commit's summary
 
 ### Features
 
+- Lookups: say how a residential or mobile proxy matched ([`025ea01`](https://github.com/vpndetection-io/sdk-java/commit/025ea01d6703d997608a95da8ea6919eb773649b))
+- Middleware: recognize five more crawlers ([`6127028`](https://github.com/vpndetection-io/sdk-java/commit/6127028aec4495dd869e5b5df7eea88b4f4f0d6b))
 - Middleware: recognize 4 more crawlers ([`7beeefa`](https://github.com/vpndetection-io/sdk-java/commit/7beeefa259c8ceb6e393c26cde3f46db0522cd93))
 - Middleware: recognize 8 more crawlers ([`21cdd27`](https://github.com/vpndetection-io/sdk-java/commit/21cdd276e200ca8e37bb81df903fae6fa6aae45c))
 - Middleware: say when a crawler's agent was withheld from the lookup ([`2512061`](https://github.com/vpndetection-io/sdk-java/commit/25120617edb426097c4a073c8882a504c24e8d6a))
@@ -32,6 +34,9 @@ What each release changed for you, newest first. Each line is a commit's summary
 
 ### Fixes
 
+- Keep tokens and the API key out of a printed TokenResponse ([`84cba7c`](https://github.com/vpndetection-io/sdk-java/commit/84cba7c8cedcebff034ac852534828fb3ad9d28b))
+- Downloads: hand back only a whole http or https link ([`aeea0e3`](https://github.com/vpndetection-io/sdk-java/commit/aeea0e3118757bf4b4d0439b40b6ea89505bba6e))
+- Batches: cut requests by size too, so over-long lines fail alone ([`5c38525`](https://github.com/vpndetection-io/sdk-java/commit/5c3852535f5ae454f632b9a07561a05246b7e2b7))
 - An answer that cannot be read carries the status it was served with ([`df112c6`](https://github.com/vpndetection-io/sdk-java/commit/df112c6776d2eb3ccef9a4a4c06ae59f6e6f13d2))
 - authorizationUrl leaves out a login in the base URL ([`e6f44a2`](https://github.com/vpndetection-io/sdk-java/commit/e6f44a298810d60741c100435d874afbd944928d))
 - Read an IPv4 address with a leading zero as no address ([`02e3da8`](https://github.com/vpndetection-io/sdk-java/commit/02e3da8bdbe922586ebc4895a939ffd12f7d57fc))
