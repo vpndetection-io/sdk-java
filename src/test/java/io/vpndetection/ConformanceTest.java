@@ -124,11 +124,12 @@ class ConformanceTest {
 
     // Each vocabulary case serves a well-formed answer, and each `expect` path, wire names with a
     // number indexing a list, reads the same value off the typed result: the plan's name beside its
-    // key, and a tier, standing, license type, format and outcome no published list holds (6.13.0
-    // failed the call on each of the five, measured 2026-11-17).
+    // key, and a tier, standing, license type, format, outcome and proxy match no published list
+    // holds (6.13.0 failed the call on each of the first five, measured 2026-11-17).
     @Test
     void everyVocabularyCaseReadsAsServed() throws IOException {
         Map<String, String> paths = Map.of(
+                "lookup", "2a02:8388:1a02:9d80::7a",
                 "myEntitlement", "api/v1/entitlement",
                 "listDatabases", "api/v1/database/list",
                 "listDownloads", "api/v1/database/downloads");
@@ -141,6 +142,7 @@ class ConformanceTest {
             Object typed;
             try (VPNDetection client = clientOn(http).apiKey("k").build()) {
                 typed = switch (call) {
+                    case "lookup" -> client.lookup(c.get("target").asText()).raw();
                     case "myEntitlement" -> client.myEntitlement();
                     case "listDatabases" -> Map.of("databases", client.database().list());
                     case "listDownloads" -> Map.of("downloads", client.database().downloads());
@@ -157,7 +159,7 @@ class ConformanceTest {
             }
             read++;
         }
-        assertEquals(6, read);
+        assertEquals(7, read);
     }
 
     @Test

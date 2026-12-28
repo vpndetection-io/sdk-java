@@ -48,9 +48,9 @@ MEMBERS="mslm:apikey_id=apikeyId,mslm:apikey=apikey"
 rm -rf .gen
 mkdir -p .gen/spec
 
-# The generator reads an edited copy, never the pin: scripts/drop_members.py says which members it
-# leaves out, and why.
-python3 scripts/drop_members.py spec/openapi.yaml .gen/spec/openapi.yaml
+# The generator reads an edited copy, never the pin: scripts/keep_types.py says which members it
+# edits, and why.
+python3 scripts/keep_types.py spec/openapi.yaml .gen/spec/openapi.yaml
 
 docker run --rm \
     -v "$PWD/.gen/spec:/spec:ro" \

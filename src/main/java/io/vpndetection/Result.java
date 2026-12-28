@@ -413,11 +413,11 @@ public final class Result {
     }
 
     /**
-     * {@code false} on every answer the API serves: a key past its organization's quota, or a paid
+     * The API no longer returns it, so it is empty: a key past its organization's quota, or a paid
      * key's overage cap, is refused with a 429 rather than answered. A lookup raises {@link
      * ErrorKind#QUOTA_EXCEEDED} for an answer where it is {@code true} (none is today) and carries
-     * it as {@link VPNDetectionException#result()}, so a {@code Result} a call returns reads {@code
-     * false} or empty here. Empty on a bogon.
+     * it as {@link VPNDetectionException#result()}, so a {@code Result} a call returns never reads
+     * {@code true} here.
      */
     public Optional<Boolean> capReached() {
         return Optional.ofNullable(raw.getCapReached());

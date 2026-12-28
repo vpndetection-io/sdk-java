@@ -208,16 +208,16 @@ final class Staging {
 
     private static Map<String, Detail> members() {
         Map<String, Detail> map = new LinkedHashMap<>();
-        map.put("vpn", new Detail(List.of("provider", "provider_name", "last_seen"), List.of("confidence", "method")));
+        map.put("vpn", new Detail(List.of("provider", "provider_name", "last_seen"), List.of("confidence")));
         map.put("hosting", new Detail(CLASS_KEYS, List.of()));
         map.put("relay", new Detail(CLASS_KEYS, List.of()));
         map.put("tor", new Detail(CLASS_KEYS, List.of()));
         map.put("cdn", new Detail(CLASS_KEYS, List.of()));
         map.put("bot", new Detail(List.of("provider", "provider_name", "agents", "categories", "verified", "identity",
                 "verified_by", "confidence", "first_seen", "last_seen"), List.of()));
-        map.put("resproxy", new Detail(PROXY_KEYS, List.of()));
+        map.put("resproxy", new Detail(PROXY_KEYS, List.of("match")));
         map.put("dcproxy", new Detail(PROXY_KEYS, List.of()));
-        map.put("mobproxy", new Detail(PROXY_KEYS, List.of()));
+        map.put("mobproxy", new Detail(PROXY_KEYS, List.of("match")));
         map.put("ispproxy", new Detail(
                 List.of("provider", "provider_name", "first_seen", "last_seen", "confidence"), List.of()));
         map.put("carrier", new Detail(List.of("name", "mcc", "mnc", "country", "confidence"), List.of()));

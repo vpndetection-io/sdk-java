@@ -80,6 +80,8 @@ String network = buyer.asn().map(Asn::getName).orElse("");                 // Da
 String service = buyer.vpn().map(VpnDetail::getProviderName).orElse("");   // NordVPN, where your plan answers it
 ```
 
+A residential or mobile proxy's object says how the address matched, in `getMatch()`. `ProxyDetail.MatchEnum.BLOCK` is for IPv6 alone: not this address but another in the same home or phone was in a proxy network in the last 7 days, and the rest of the object describes that block, which is weaker ground for refusing than the address itself.
+
 ## Empty means nobody checked
 
 A flag is an `Optional<Boolean>`, so it has three states. `Optional.of(false)` says the address was checked and isn't one. `Optional.empty()` says your key's plan doesn't answer that question at all.
