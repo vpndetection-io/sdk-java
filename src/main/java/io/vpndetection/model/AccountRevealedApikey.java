@@ -123,7 +123,7 @@ public class AccountRevealedApikey {
     StringBuilder sb = new StringBuilder();
     sb.append("class AccountRevealedApikey {\n");
     sb.append("    rc: ").append(toIndentedString(rc)).append("\n");
-    sb.append("    key: ").append(toIndentedString(key)).append("\n");
+    sb.append("    key: ").append(key == null ? "null" : "[hidden]").append("\n");
     sb.append("}");
     return sb.toString();
   }

@@ -16,6 +16,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.vpndetection.OauthStub.Answer;
 import io.vpndetection.OauthStub.Sent;
 import io.vpndetection.internal.ApiClient;
+import io.vpndetection.model.AccountCreatedApikey;
+import io.vpndetection.model.AccountRevealedApikey;
 import io.vpndetection.model.ClientRegistration;
 import io.vpndetection.model.DeviceAuthorization;
 import io.vpndetection.model.OauthMetadata;
@@ -212,6 +214,26 @@ class OauthTest {
             // One the answer left out reads as absent, not as hidden.
             assertTrue(client.oauth().exchangeRefreshToken(CLIENT_ID, "mo_rt_print").toString()
                     .contains("apikey: null"));
+        }
+    }
+
+    // Whoever holds the device code collects the tokens once the person approves.
+    @Test
+    void printingADeviceAuthorizationShowsNoDeviceCode() {
+        DeviceAuthorization device = new DeviceAuthorization().deviceCode("mo_dc_printed").userCode("BCDF-GHJK");
+
+        String printed = device.toString();
+        assertFalse(printed.contains("printed"), printed);
+        assertTrue(printed.contains("deviceCode: [hidden]") && printed.contains("userCode: BCDF-GHJK"), printed);
+        assertEquals("mo_dc_printed", device.getDeviceCode(), "the value is still read");
+    }
+
+    @Test
+    void printingAKeyTheAccountApiHandsOutShowsNoKey() {
+        for (Object answer : List.of(new AccountCreatedApikey().key("mk_printed"),
+                new AccountRevealedApikey().key("mk_printed"))) {
+            assertFalse(answer.toString().contains("printed"), answer.toString());
+            assertTrue(answer.toString().contains("key: [hidden]"), answer.toString());
         }
     }
 
