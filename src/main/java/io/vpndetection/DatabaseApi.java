@@ -136,6 +136,11 @@ public final class DatabaseApi {
                     throw new VPNDetectionException(ErrorKind.SERVER_ERROR,
                             "the redirect to object storage carries no Location", 302, null, null);
                 }
+                if (!isWholeUrl(location)) {
+                    // Neither the message nor a cause quotes the link, since it is signed.
+                    throw new VPNDetectionException(ErrorKind.SERVER_ERROR,
+                            "the redirect to object storage carries no whole http or https URL", 302, null, null);
+                }
                 return location;
             }
             throw new VPNDetectionException(ErrorKind.SERVER_ERROR,
@@ -224,7 +229,7 @@ public final class DatabaseApi {
      * something a library can lean on.
      */
     private HttpResponse<InputStream> fetchDatasetFile(String id, DatabaseFormat format, DownloadOptions options) {
-        HttpRequest request = transferRequest(downloadUrl(id, format, options));
+        HttpRequest request = HttpRequest.newBuilder(URI.create(downloadUrl(id, format, options))).GET().build();
         return Wire.retrying(retries, () -> {
             HttpResponse<InputStream> response;
             try {
@@ -249,19 +254,17 @@ public final class DatabaseApi {
         });
     }
 
-    // The request for a download link. Its failure names neither the link nor the JDK's own words for
-    // it, which quote the link: the link's query is what opens the file.
-    private static HttpRequest transferRequest(String location) {
+    // `http://host...` or `https://host...`, the whole of one: a path or a scheme-relative reference
+    // means nothing to a caller handed it, and the JDK refuses a port past 65535 only as it sends.
+    private static boolean isWholeUrl(String link) {
         try {
-            URI url = new URI(location);
-            // Past 65535 the JDK fails only once the request is sent.
-            if (url.getPort() <= 0xffff) {
-                return HttpRequest.newBuilder(url).GET().build();
-            }
-        } catch (URISyntaxException | IllegalArgumentException quotesTheLink) {
-            // Left out of the error below.
+            URI url = new URI(link);
+            String scheme = url.getScheme();
+            return scheme != null && (scheme.equalsIgnoreCase("http") || scheme.equalsIgnoreCase("https"))
+                    && url.getHost() != null && url.getPort() <= 0xffff;
+        } catch (URISyntaxException quotesTheLink) {
+            return false;
         }
-        throw new VPNDetectionException(ErrorKind.SERVER_ERROR, "the download link is not a URL");
     }
 
     // A transfer that dies mid-body can reach a reader as a plain end of stream, so a short read is

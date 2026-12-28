@@ -1,6 +1,8 @@
 package io.vpndetection;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
@@ -15,6 +17,7 @@ import java.net.ServerSocket;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
  * A download link carries the signature that opens the file, so no failure may print it: not in a
@@ -55,6 +58,42 @@ class DownloadLinkTest {
             }
         }
         assertEquals(List.of(), problems);
+    }
+
+    // Only a whole http or https link is handed back: anything less is an answer the client cannot
+    // read, retried as an empty one is, and never quoted.
+    @Test
+    void aLinkThatIsNoWholeUrlIsNeverHandedBack() {
+        for (String link : List.of("/dl/x", "//storage.test/x", "x", "http:x", "http:/storage.test/x", "http:///x",
+                "http://:80/x", "file:///x", "ftp://storage.test/x", "http://storage.test:99999/x",
+                "http://storage.test/a file")) {
+            StubHttpClient http = redirecting(link + QUERY);
+            try (VPNDetection client = VPNDetection.builder().httpClient(http).retries(1).build()) {
+                VPNDetectionException e = assertThrows(VPNDetectionException.class,
+                        () -> client.database().downloadUrl("vpn", DatabaseFormat.CSVGZ), link);
+
+                assertEquals(ErrorKind.SERVER_ERROR, e.kind(), link);
+                assertEquals(302, e.statusCode().orElseThrow(), link);
+                assertEquals(2, http.calls.size(), link + ": retried as an empty one is");
+                StringWriter trace = new StringWriter();
+                e.printStackTrace(new PrintWriter(trace));
+                assertFalse(trace.toString().contains("SECRET"), trace.toString());
+            }
+        }
+    }
+
+    @Test
+    void aWholeLinkIsHandedBackAsServed() {
+        for (String link : List.of("http://storage.test/x", "HTTPS://storage.test/x", "http://[::1]:9000/x")) {
+            try (VPNDetection client = VPNDetection.builder().httpClient(redirecting(link + QUERY)).build()) {
+                assertEquals(link + QUERY, client.database().downloadUrl("vpn", DatabaseFormat.CSVGZ));
+            }
+        }
+    }
+
+    private static StubHttpClient redirecting(String link) {
+        return StubHttpClient.responding(
+                path -> new StubHttpClient.Route(302, "", Map.of("Location", link)));
     }
 
     private static void check(List<String> problems, String link, Runnable download) {
