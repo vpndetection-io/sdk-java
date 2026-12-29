@@ -206,12 +206,11 @@ public final class Core<R> {
         try {
             result = client.lookup(ip, perCall);
         } catch (VPNDetectionException e) {
-            logFailed(e);
-            if (e.result().isPresent()) {
-                // Nothing of a capped answer is attached: the failure stays, without the answer it carried.
-                e = new VPNDetectionException(e.kind(), e.getMessage(), e.statusCode().orElse(null), null, null);
-            }
-            return new Lookup(options.failClosed, ip, null, e, withheld);
+            return failed(ip, e, withheld);
+        } catch (RuntimeException e) {
+            // Whatever else a lookup throws, a transport of the caller's own included, fails as one that
+            // got no response, never out of the request.
+            return failed(ip, new VPNDetectionException(ErrorKind.NETWORK, "the lookup failed", e), withheld);
         }
         if (condition != null) {
             // A request that sent no agent has no verdict to lack, whatever the plan serves.
@@ -230,6 +229,16 @@ public final class Core<R> {
                         .map(UserAgentVerdict.VerdictEnum.VERIFIED::equals).orElse(false));
         return new Lookup(condition != null && !verified && Condition.matches(condition, result),
                 ip, result, null, withheld);
+    }
+
+    private Lookup failed(String ip, VPNDetectionException error, boolean agentWithheld) {
+        logFailed(error);
+        if (error.result().isPresent()) {
+            // Nothing of a capped answer is attached: the failure stays, without the answer it carried.
+            error = new VPNDetectionException(
+                    error.kind(), error.getMessage(), error.statusCode().orElse(null), null, null);
+        }
+        return new Lookup(options.failClosed, ip, null, error, agentWithheld);
     }
 
     // A request is let through when its lookup fails, so a site whose key was revoked checks nobody and
