@@ -45,6 +45,7 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLParameters;
 
@@ -824,9 +825,16 @@ public final class VPNDetection implements AutoCloseable {
     // An address as sent, and the user agent sent with it, null for none.
     private record Key(String ip, String agent) {}
 
-    // An empty user agent is none, as the API reads `user_agent=`.
+    // A pattern reads a surrogate pair as one code point, so this matches only half of one.
+    private static final Pattern LONE_SURROGATE = Pattern.compile("[\\x{D800}-\\x{DFFF}]");
+
+    // An empty user agent is none, as the API reads `user_agent=`. A lone surrogate, which only a
+    // caller's own code can hold, has no UTF-8: it goes as U+FFFD rather than fail the call.
     private static String agentOf(String agent) {
-        return agent == null || agent.isEmpty() ? null : agent;
+        if (agent == null || agent.isEmpty()) {
+            return null;
+        }
+        return LONE_SURROGATE.matcher(agent).replaceAll("\uFFFD");
     }
 
     private static HttpClient defaultHttpClient() {
