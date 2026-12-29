@@ -48,9 +48,7 @@ public final class Bogon {
         if (bare.indexOf(':') >= 0) {
             return isV6(bare);
         }
-        BigInteger a = parseV4(bare);
-        // Written out again from its value, it is the same text only where no octet has a leading zero.
-        return a != null && dotted(a.intValue()).equals(bare);
+        return parseV4(bare) != null;
     }
 
     // An IPv6 address's zone (RFC 4007), the "%eth0" of "fe80::1%eth0", names an interface on this
@@ -195,7 +193,8 @@ public final class Bogon {
         }
         BigInteger n = BigInteger.ZERO;
         for (String part : parts) {
-            if (part.isEmpty() || part.length() > 3) {
+            // A leading zero is refused, as the API refuses it: some parsers read 010 as eight.
+            if (part.isEmpty() || part.length() > 3 || (part.length() > 1 && part.charAt(0) == '0')) {
                 return null;
             }
             int octet = 0;

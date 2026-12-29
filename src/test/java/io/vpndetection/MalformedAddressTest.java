@@ -87,4 +87,15 @@ class MalformedAddressTest {
             }
         }
     }
+
+    // Some parsers read 010 as eight, and the API refuses it, so it names no private address.
+    @Test
+    void aLeadingZeroMakesNoAddressSoNoBogon() {
+        for (String ip : new String[] {"010.0.0.1", "10.00.0.1", "127.0.0.01", "::ffff:010.0.0.1", "::010.0.0.1"}) {
+            assertFalse(Bogon.isBogon(ip), ip);
+        }
+        for (String ip : new String[] {"0.0.0.0", "10.0.0.1", "::ffff:10.0.0.1", "::10.0.0.1"}) {
+            assertTrue(Bogon.isBogon(ip), ip);
+        }
+    }
 }
