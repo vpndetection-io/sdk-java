@@ -935,14 +935,17 @@ public final class VPNDetection implements AutoCloseable {
          * Where the API is served. Default {@value VPNDetection#DEFAULT_BASE_URL}.
          *
          * <p>An http or https URL with a host: anything else is refused here, where a call would
-         * otherwise fail with the JDK's own error.
+         * otherwise fail with the JDK's own error. So is an {@code @} past the host, which a password
+         * holding a raw {@code /}, {@code ?} or {@code #} leaves there, the host read short: write
+         * those as {@code %2F}, {@code %3F} and {@code %23}, and an {@code @} in a path as {@code %40}.
          *
          * <p>A trailing slash is dropped. Every path this client appends begins with one, and a
          * doubled slash is a different path to the server: production answers it with a redirect,
          * which this client does not follow, so every call would fail.
          *
          * @throws IllegalArgumentException for a value that is no http or https URL with a host,
-         *     "api.vpndetection.io" with no scheme being the usual slip.
+         *     "api.vpndetection.io" with no scheme being the usual slip, or that holds an {@code @}
+         *     past its host.
          */
         public Builder baseUrl(String baseUrl) {
             Objects.requireNonNull(baseUrl, "baseUrl");
@@ -966,6 +969,13 @@ public final class VPNDetection implements AutoCloseable {
             if (!web || uri.getHost() == null) {
                 throw new IllegalArgumentException(
                         "baseUrl must be an http or https URL with a host, such as " + DEFAULT_BASE_URL);
+            }
+            // A password holding a raw /, ? or # ends the host early: https://alice:123/456@host names
+            // the host alice and port 123, where the key would go. The rest, its @ too, lands past it.
+            String pastHost = uri.getRawPath() + " " + uri.getRawQuery() + " " + uri.getRawFragment();
+            if (pastHost.indexOf('@') >= 0) {
+                throw new IllegalArgumentException("baseUrl holds an @ past its host: write it as %40, and "
+                        + "a /, ? or # in a password as %2F, %3F or %23");
             }
             // The JDK accepts one, and fails only once a request is sent.
             if (uri.getPort() > 0xffff) {
