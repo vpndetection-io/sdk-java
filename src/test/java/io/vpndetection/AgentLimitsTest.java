@@ -1,6 +1,7 @@
 package io.vpndetection;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -18,10 +19,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.IntStream;
 
-/** A user agent no request can carry as it stands: half a surrogate pair. */
+/** User agents no request can carry as they stand: half a surrogate pair, or one past a whole batch body. */
 class AgentLimitsTest {
     private static final ObjectMapper MAPPER = new ObjectMapper();
+    // POST /batch reads no body past this.
+    private static final int LIMIT = 3 * 1024 * 1024;
 
     // Only a caller's own code can hold a lone surrogate, which has no UTF-8: it goes as U+FFFD.
     @Test
@@ -37,6 +41,37 @@ class AgentLimitsTest {
             assertTrue(batch.get("1.1.1.1").isSuccess(), batch.get("1.1.1.1").toString());
             assertTrue(batch.get("9.9.9.9").isSuccess(), batch.get("9.9.9.9").toString());
             assertEquals(List.of(sent, sent, sent, "curl \ufffd"), origin.agents);
+        }
+    }
+
+    // No request can hold such an agent, so one for the whole batch is refused once, with nothing sent,
+    // rather than by the API once for every address.
+    @Test
+    void aUserAgentNoBodyCanHoldIsRefusedOnceWithNothingSent() throws IOException {
+        List<String> ips = IntStream.range(1, 21).mapToObj(i -> "9.9.9." + i).toList();
+        try (Origin origin = new Origin(); VPNDetection client = origin.client()) {
+            Map<String, BatchResult> answers = client.lookupBatch(ips,
+                    new BatchOptions().userAgent("a".repeat(LIMIT)));
+
+            assertEquals(0, origin.requests.size(), "nothing is sent");
+            VPNDetectionException first = answers.get(ips.get(0)).error().orElseThrow();
+            assertEquals(ErrorKind.BAD_REQUEST, first.kind());
+            assertTrue(first.getMessage().contains("user agent is too long"), first.getMessage());
+            ips.forEach(ip -> assertSame(first, answers.get(ip).error().orElseThrow(), ip));
+        }
+    }
+
+    // An address with an agent of its own that fits still goes, and a bogon needs no request.
+    @Test
+    void anAgentTooLongCostsOnlyTheAddressesThatWouldCarryIt() throws IOException {
+        try (Origin origin = new Origin(); VPNDetection client = origin.client()) {
+            Map<String, BatchResult> answers = client.lookupBatch(List.of("8.8.8.8", "1.1.1.1", "10.0.0.1"),
+                    new BatchOptions().userAgent("a".repeat(LIMIT)).userAgents(Map.of("1.1.1.1", "curl/8.0")));
+
+            assertEquals(ErrorKind.BAD_REQUEST, answers.get("8.8.8.8").error().orElseThrow().kind());
+            assertTrue(answers.get("1.1.1.1").isSuccess(), answers.get("1.1.1.1").toString());
+            assertTrue(answers.get("10.0.0.1").isSuccess());
+            assertEquals(1, origin.requests.size(), origin.requests.toString());
         }
     }
 
