@@ -35,6 +35,8 @@ What each release changed for you, newest first. Each line is a commit's summary
 
 ### Fixes
 
+- Batches: refuse a user agent too long for a request once, sending nothing ([`7552943`](https://github.com/vpndetection-io/sdk-java/commit/7552943375cad9667d479857a5a83e047814ae0e))
+- Send a lone surrogate in a user agent as U+FFFD ([`b030711`](https://github.com/vpndetection-io/sdk-java/commit/b03071190dd3e4a0c4085fe38efe0a78c76f6768))
 - Middleware: a transport's own exception no longer throws out of evaluate ([`a5aaf70`](https://github.com/vpndetection-io/sdk-java/commit/a5aaf706ce67b8e9931f0dfa9b2205f3a74423e0))
 - Refuse a base URL with an @ past its host, so the key is not sent elsewhere ([`4d759aa`](https://github.com/vpndetection-io/sdk-java/commit/4d759aa3c0fbb572348226d20ce1c7654fed1352))
 - Middleware: read a visitor's address written with its port ([`184770b`](https://github.com/vpndetection-io/sdk-java/commit/184770b6904f27a937eba03c79a7454f26a5ed57))
