@@ -974,8 +974,8 @@ public final class VPNDetection implements AutoCloseable {
             // the host alice and port 123, where the key would go. The rest, its @ too, lands past it.
             String pastHost = uri.getRawPath() + " " + uri.getRawQuery() + " " + uri.getRawFragment();
             if (pastHost.indexOf('@') >= 0) {
-                throw new IllegalArgumentException("baseUrl holds an @ past its host: write it as %40, and "
-                        + "a /, ? or # in a password as %2F, %3F or %23");
+                throw new IllegalArgumentException("baseUrl holds an @ past its host. Write a /, ? or # in a "
+                        + "password as %2F, %3F or %23, and an @ in a path as %40");
             }
             // The JDK accepts one, and fails only once a request is sent.
             if (uri.getPort() > 0xffff) {
