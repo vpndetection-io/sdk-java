@@ -35,6 +35,7 @@ What each release changed for you, newest first. Each line is a commit's summary
 
 ### Fixes
 
+- isBogon: an IPv4 address with a leading zero is no address, so no bogon ([`4784d5d`](https://github.com/vpndetection-io/sdk-java/commit/4784d5d017a58b7b3ac3f60bff369a53fe93929f))
 - Batches: refuse a user agent too long for a request once, sending nothing ([`7552943`](https://github.com/vpndetection-io/sdk-java/commit/7552943375cad9667d479857a5a83e047814ae0e))
 - Send a lone surrogate in a user agent as U+FFFD ([`b030711`](https://github.com/vpndetection-io/sdk-java/commit/b03071190dd3e4a0c4085fe38efe0a78c76f6768))
 - Middleware: a transport's own exception no longer throws out of evaluate ([`a5aaf70`](https://github.com/vpndetection-io/sdk-java/commit/a5aaf706ce67b8e9931f0dfa9b2205f3a74423e0))
