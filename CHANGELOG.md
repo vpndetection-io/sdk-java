@@ -6,6 +6,7 @@ What each release changed for you, newest first. Each line is a commit's summary
 
 ### Features
 
+- Middleware: recognize three more crawlers ([`a108077`](https://github.com/vpndetection-io/sdk-java/commit/a108077528fde9bb3e150d5b5a4c05df4e17cea7))
 - Lookups: say how a residential or mobile proxy matched ([`025ea01`](https://github.com/vpndetection-io/sdk-java/commit/025ea01d6703d997608a95da8ea6919eb773649b))
 - Middleware: recognize five more crawlers ([`6127028`](https://github.com/vpndetection-io/sdk-java/commit/6127028aec4495dd869e5b5df7eea88b4f4f0d6b))
 - Middleware: recognize 4 more crawlers ([`7beeefa`](https://github.com/vpndetection-io/sdk-java/commit/7beeefa259c8ceb6e393c26cde3f46db0522cd93))
@@ -34,6 +35,9 @@ What each release changed for you, newest first. Each line is a commit's summary
 
 ### Fixes
 
+- Middleware: a transport's own exception no longer throws out of evaluate ([`a5aaf70`](https://github.com/vpndetection-io/sdk-java/commit/a5aaf706ce67b8e9931f0dfa9b2205f3a74423e0))
+- Refuse a base URL with an @ past its host, so the key is not sent elsewhere ([`4d759aa`](https://github.com/vpndetection-io/sdk-java/commit/4d759aa3c0fbb572348226d20ce1c7654fed1352))
+- Middleware: read a visitor's address written with its port ([`184770b`](https://github.com/vpndetection-io/sdk-java/commit/184770b6904f27a937eba03c79a7454f26a5ed57))
 - Keep a device code and an API key out of printed answers ([`52f879f`](https://github.com/vpndetection-io/sdk-java/commit/52f879f3dc12702c23dbd18d5adf8a2bb4d78f61))
 - Keep tokens and the API key out of a printed TokenResponse ([`84cba7c`](https://github.com/vpndetection-io/sdk-java/commit/84cba7c8cedcebff034ac852534828fb3ad9d28b))
 - Downloads: hand back only a whole http or https link ([`aeea0e3`](https://github.com/vpndetection-io/sdk-java/commit/aeea0e3118757bf4b4d0439b40b6ea89505bba6e))
