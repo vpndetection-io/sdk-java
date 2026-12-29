@@ -75,6 +75,25 @@ class AgentLimitsTest {
         }
     }
 
+    // The edges: a body of exactly the limit is read, and a line too long by itself is not the agent's fault.
+    @Test
+    void onlyTheAgentsOwnLengthRefusesAnAddress() throws IOException {
+        String around = "{\"ips\":[\"8.8.8.8\"],\"user_agents\":{\"8.8.8.8\":\"\"}}";
+        String line = "x".repeat(1_600_000);
+        try (Origin origin = new Origin(); VPNDetection client = origin.client()) {
+            String fits = "a".repeat(LIMIT - around.length());
+            Map<String, BatchResult> answers = client.lookupBatch(List.of("8.8.8.8"),
+                    new BatchOptions().userAgent(fits));
+            assertTrue(answers.get("8.8.8.8").isSuccess(), answers.get("8.8.8.8").error().toString());
+            assertEquals(1, origin.requests.size());
+
+            Map<String, BatchResult> mixed = client.lookupBatch(List.of(line), new BatchOptions().userAgent("curl/8.0"));
+            assertEquals(2, origin.requests.size(), "the long line is sent, for the API to refuse");
+            assertTrue(mixed.get(line).isSuccess() || !mixed.get(line).error().orElseThrow().getMessage()
+                    .contains("user agent"), "the agent is not what is too long");
+        }
+    }
+
     // A local origin that answers every address asked about, and keeps the user agent sent with each.
     private static final class Origin implements AutoCloseable {
         final List<String> requests = new CopyOnWriteArrayList<>();

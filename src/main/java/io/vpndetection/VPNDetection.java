@@ -33,6 +33,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -45,6 +46,7 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import java.util.regex.Pattern;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLParameters;
@@ -437,13 +439,15 @@ public final class VPNDetection implements AutoCloseable {
         Map<Key, CompletableFuture<Result>> boarded = new HashMap<>();
         BatchResult agentTooLong = BatchResult.failed(new VPNDetectionException(
                 ErrorKind.BAD_REQUEST, "the user agent is too long for a request"));
+        // Measured before any address is boarded, so a failure here leaves nobody waiting.
+        Set<Key> noBody = unique.stream().filter(this::noBodyHoldsAgent).collect(Collectors.toSet());
         for (Key key : unique) {
             // What is no address is sent, so the API's refusal comes back under it.
             if (Bogon.isAddress(key.ip()) && Bogon.isBogon(key.ip())) {
                 answers.put(key, BatchResult.found(Result.bogon(key.ip())));
                 continue;
             }
-            if (noBodyHoldsAgent(key)) {
+            if (noBody.contains(key)) {
                 answers.put(key, agentTooLong);
                 continue;
             }
@@ -543,11 +547,13 @@ public final class VPNDetection implements AutoCloseable {
     }
 
     // Whether the agent alone puts a request for this address past what the API reads, so every such
-    // request would be refused. An address too long by itself is still sent, for the API to refuse.
+    // request would be refused. An address too long to be written twice, as one with an agent is, is
+    // still sent, for the API to refuse.
     private boolean noBodyHoldsAgent(Key key) {
+        // A body of this address alone has neither of the two commas bytesOf counts.
         return key.agent() != null
-                && BATCH_EMPTY_BYTES + bytesOf(key) > BATCH_MAX_BYTES
-                && BATCH_EMPTY_BYTES + sentBytes(key.ip()) + 1 <= BATCH_MAX_BYTES;
+                && BATCH_EMPTY_BYTES + bytesOf(key) - 2 > BATCH_MAX_BYTES
+                && BATCH_EMPTY_BYTES + 2 * sentBytes(key.ip()) + 1 <= BATCH_MAX_BYTES;
     }
 
     // What one address adds to a batch's body: its text and a comma in `ips`, and the text again
