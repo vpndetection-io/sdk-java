@@ -19,7 +19,9 @@ Decide about a visitor from Java: a VPN, a proxy, Tor, a relay or a server, with
 implementation 'io.vpndetection:vpndetection:7.1.0'
 ```
 
-It runs on Java 17 and newer, over the JDK's own `java.net.http`, and brings Jackson and Caffeine with it. The key is free and needs no card: make one in the [console](https://app.vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-java) and put it in the environment.
+It runs on Java 17 and newer, over the JDK's own `java.net.http`, and brings Jackson and Caffeine with it. It needs Jackson 2.16 or newer, which Spring Boot 3.3 and newer manage; on an older Spring Boot, raise its `jackson-bom.version` property, or building the client throws `NoClassDefFoundError`.
+
+The key is free and needs no card: make one in the [console](https://app.vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-java) and put it in the environment.
 
 ```bash
 export VPNDETECTION_API_KEY="YOUR_API_KEY"
