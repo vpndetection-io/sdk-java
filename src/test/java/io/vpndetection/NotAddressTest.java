@@ -148,7 +148,7 @@ class NotAddressTest {
             try (VPNDetection client = VPNDetection.builder().httpClient(http).build()) {
                 Core<String> core = new Core<>(new Options<String>().client(client).failClosed(failClosed),
                         request -> request);
-                for (String text : List.of("myip", "unknown", "203.0.113.9, 8.8.8.8", "8.8.8.8:443")) {
+                for (String text : List.of("myip", "unknown", "203.0.113.9, 8.8.8.8", "8.8.8.8:443x")) {
                     Lookup lookup = core.evaluate(text);
 
                     assertEquals(ErrorKind.BAD_REQUEST, lookup.error().orElseThrow().kind(), text);
