@@ -108,6 +108,24 @@ An outbound proxy or a private certificate goes in as your own `HttpClient`, wit
 
 In Spring Boot, take the [starter](https://docs.vpndetection.io/sdks/spring-boot?utm_source=readme&utm_medium=referral&utm_campaign=sdk-java) instead: it looks each request up before your controller runs.
 
+## From CFML and BoxLang
+
+Lucee and BoxLang run on the JVM, so a CFML page can use this library as it is. Lucee fetches it by its Maven coordinates, and one client in the `application` scope serves every request:
+
+```cfml
+application.vpndetection = createObject("java", "io.vpndetection.VPNDetection", {maven: ["io.vpndetection:vpndetection:7.1.0"]})
+    .builder()
+    .apiKey(server.system.environment.VPNDETECTION_API_KEY)
+    .build();
+
+buyer = application.vpndetection.lookup("45.83.91.1");
+if (buyer.isVpn().orElse(false)) {
+    // ask for a second step before the payment
+}
+```
+
+In BoxLang, leave the third argument out and put the jars on the class path. Don't call the variable `client`, which is a scope of CFML's own. This was tried on Lucee 7.0 and BoxLang 1.20, and not on Adobe ColdFusion.
+
 ## When no answer comes
 
 `VPNDetectionException` is unchecked, so the compiler won't remind you to catch it. Catch it where you decide, and log `e.kind()` as above, because a wrong key and a slow network look alike to the buyer and are different people's work.
