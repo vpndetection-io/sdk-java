@@ -138,7 +138,7 @@ In BoxLang, leave the third argument out and put the jars on the class path. Don
 | `QUOTA_EXCEEDED` | your organization's quota is used | tell whoever looks after the account, since no retry helps until it resets |
 | `UNAUTHORIZED` | the key is wrong, revoked or expired | replace it |
 | `FORBIDDEN` | the key may not do this, or may not be used from this server | edit it in the console |
-| `BAD_REQUEST` | that wasn't an IP address, or your plan has no batch calls | fix the call |
+| `BAD_REQUEST` | that wasn't an IP address, your plan has no batch calls, or the client is closed | fix the call or build a new client after `close()` |
 
 The first three are what `e.retryable()` calls worth another try, and by default the client has already made two before you see one. The API's own words are in `e.getMessage()` and its status, where it answered at all, in `e.statusCode()`. [What a used-up quota looks like](https://docs.vpndetection.io/get-started/sdks?utm_source=readme&utm_medium=referral&utm_campaign=sdk-java#when-your-quota-is-used) and [what to do without an answer](https://docs.vpndetection.io/get-started/production?utm_source=readme&utm_medium=referral&utm_campaign=sdk-java), moment by moment, are in the docs. `CappedAnswerException`, for an answer marked as cut short, is a `QUOTA_EXCEEDED` that the same `catch` takes, though the API sends no such answer today.
 
