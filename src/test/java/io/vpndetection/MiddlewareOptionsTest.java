@@ -5,9 +5,12 @@ import io.vpndetection.middleware.Lookup;
 import io.vpndetection.middleware.Options;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** What the middleware takes from its caller without failing a request. */
@@ -17,6 +20,21 @@ class MiddlewareOptionsTest {
     @Test
     void aNullTimeoutIsTheDefault() {
         assertDoesNotThrow(() -> new Core<>(new Options<String>().apiKey("k").timeout(null), ip -> ip));
+    }
+
+    @Test
+    void aNullConditionClearsAnEarlierRule() {
+        Options<String> options = new Options<String>().apiKey("k").blockCondition(Map.of("is_vpn", true));
+        Map<String, Object> none = null;
+        assertFalse(new Core<>(options.blockCondition(none), ip -> ip).isBlocking());
+    }
+
+    @Test
+    void anEmptyListIsRefusedAndAnOmittedConditionStillEnriches() {
+        Options<String> options = new Options<String>().apiKey("k");
+        assertFalse(new Core<>(options, ip -> ip).isBlocking());
+        assertThrows(IllegalArgumentException.class,
+                () -> new Core<>(options.blockCondition(List.of()), ip -> ip));
     }
 
     // Only a header reader of the caller's own can return a lone surrogate, which has no UTF-8.

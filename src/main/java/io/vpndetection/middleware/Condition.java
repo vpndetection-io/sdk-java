@@ -141,6 +141,11 @@ public final class Condition {
         if (conditions == null) {
             return;
         }
+        if (conditions.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "vpndetection: an empty block condition list constrains nothing. "
+                            + "Leave blockCondition unset to allow every request.");
+        }
         for (Map<String, Object> one : conditions) {
             if (constraintCount(one) == 0) {
                 throw new IllegalArgumentException(
@@ -263,7 +268,7 @@ public final class Condition {
         }
         if (want instanceof Collection<?> anyOf) {
             for (Object entry : anyOf) {
-                if (matchesValue(entry, got)) {
+                if (constraintCount(entry) > 0 && matchesValue(entry, got)) {
                     return true;
                 }
             }

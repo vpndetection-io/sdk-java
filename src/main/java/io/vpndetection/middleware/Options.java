@@ -92,7 +92,7 @@ public final class Options<R> {
 
     /**
      * What to block on. Leave it unset to only enrich the request and leave the decision to your
-     * own code. A list means OR: any one entry blocking is enough. A term on a member your plan does
+     * own code. A list needs at least one entry. Any one match blocks the request. A term your plan does
      * not include can never match, so it is reported missing under {@link #onMissingField}, by its
      * path when it is inside an object ({@code location.city} on a free key).
      */
@@ -101,9 +101,10 @@ public final class Options<R> {
         return this;
     }
 
-    /** What to block on, for the common single-condition case. */
+    /** What to block on, for the common single-condition case. Null clears an earlier condition. */
     public Options<R> blockCondition(Map<String, Object> blockCondition) {
-        return blockCondition(List.of(blockCondition));
+        this.blockCondition = blockCondition == null ? null : List.of(blockCondition);
+        return this;
     }
 
     /** Block when the lookup itself fails. Defaults to false, so our outage does not become yours. */
