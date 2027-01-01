@@ -1,8 +1,7 @@
-"""Writes the copy of the pinned spec the generator reads, with the edits that keep a public member.
+"""Writes the copy of the pinned spec the generator reads.
 
-The pin itself stays byte-equal to the published spec. Each edit targets one member of one schema
-and fails when it matches nothing, so a spec that drops or moves the member stops the generation
-rather than leaving a dead edit behind.
+The pin itself stays byte-equal to the published spec. We omit account operations the client
+does not offer. Each edit to a public member fails if the member moves or goes away.
 
 Usage: keep_types.py <pinned spec> <edited copy>
 """
@@ -61,6 +60,20 @@ def unmark(lines, schema, member):
     del lines[mark]
 
 
+def omit_account_operations(lines):
+    """Keep the original API key and organization methods, without adding account management."""
+    # The generator makes every operation a public method, even one the client does not call.
+    # The two self operations would land in the same class as the existing API key methods.
+    paths = re.compile(r"  /api/v1/iam/(?:apikeys/self|billing|delivery|usage)(?:/.*)?:")
+    components = re.compile(r"    (?:Billing|Delivery|Usage)\w*:")
+    for section, indent, pattern in (("paths:", 2, paths), ("components:", 4, components)):
+        start = lines.index(section)
+        stop = block(lines, start, 0)
+        for i in reversed(range(start + 1, stop)):
+            if pattern.fullmatch(lines[i]):
+                del lines[i:block(lines, i, indent)]
+
+
 def main():
     if len(sys.argv) != 3:
         sys.exit(__doc__)
@@ -68,6 +81,7 @@ def main():
         lines = f.read().split("\n")
     for schema, member in UNMARKED:
         unmark(lines, schema, member)
+    omit_account_operations(lines)
     with open(sys.argv[2], "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
 

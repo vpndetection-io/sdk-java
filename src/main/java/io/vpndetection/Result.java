@@ -312,8 +312,8 @@ public final class Result {
      * Detail for {@link #isIspproxy()}: the proxy network, when the address was first and last
      * listed, and how sure we are that it is an ISP proxy. The network's ID is an empty string where
      * unattributed, and the likely one below {@code high} confidence. The confidence is {@code high}
-     * where we're sure, {@code medium} where it likely is, and {@code low} where it may be, on
-     * evidence too weak to block it on alone. Empty when it is false. On a paid plan.
+     * where we're sure, {@code medium} where it likely is, and {@code low} where we're less sure
+     * than that. Empty when it is false. On a paid plan.
      */
     public Optional<IspproxyDetail> ispproxy() {
         return Optional.ofNullable(raw.getIspproxy());
