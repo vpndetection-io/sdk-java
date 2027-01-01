@@ -22,10 +22,10 @@ jobs:
           # Writes the ~/.m2/settings.xml server entry the Central Portal plugin reads,
           # and imports the signing key.
           server-id: central
-          server-username: CENTRAL_TOKEN_USERNAME
-          server-password: CENTRAL_TOKEN_PASSWORD
+          server-username-env-var: CENTRAL_TOKEN_USERNAME
+          server-password-env-var: CENTRAL_TOKEN_PASSWORD
           gpg-private-key: ${{ secrets.GPG_PRIVATE_KEY }}
-          gpg-passphrase: MAVEN_GPG_PASSPHRASE
+          gpg-passphrase-env-var: MAVEN_GPG_PASSPHRASE
       # Maven 3.10 stages maven-metadata-local.xml beside the version directory, which
       # central-publishing 0.11.0 does not strip, and Central refuses that bundle as content
       # without a .pom. The runner image moved to 3.10.0 in October 2026, so pin the 3.9 line.
