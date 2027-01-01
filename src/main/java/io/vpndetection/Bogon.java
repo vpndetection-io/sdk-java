@@ -46,7 +46,7 @@ public final class Bogon {
         }
         String bare = withoutZone(ip);
         if (bare.indexOf(':') >= 0) {
-            return isV6(bare);
+            return parseV6(bare) != null;
         }
         return parseV4(bare) != null;
     }
@@ -91,10 +91,13 @@ public final class Bogon {
      * which {@code InetAddress.getHostAddress} never writes.
      */
     static String canonical(String ip) {
-        if (ip == null || ip.indexOf(':') < 0 || !isV6(ip)) {
+        if (ip == null || ip.indexOf(':') < 0) {
             return ip;
         }
         BigInteger a = parseV6(ip);
+        if (a == null) {
+            return ip;
+        }
         int[] group = new int[8];
         for (int i = 0; i < 8; i++) {
             group[i] = a.shiftRight(16 * (7 - i)).intValue() & 0xffff;
@@ -128,20 +131,6 @@ public final class Bogon {
             out.append(Integer.toHexString(group[i]));
         }
         return out.toString();
-    }
-
-    // parseV6 also reads a "::" that stands for no group, which no address spells.
-    private static boolean isV6(String ip) {
-        return parseV6(ip) != null && !(ip.contains("::") && groupsSpelled(ip) > 7);
-    }
-
-    // The groups a text writes out, a trailing IPv4 address being two.
-    private static int groupsSpelled(String ip) {
-        int groups = 0;
-        for (String field : splitFields(ip)) {
-            groups += field.indexOf('.') >= 0 ? 2 : 1;
-        }
-        return groups;
     }
 
     private static boolean contains(List<Range> ranges, BigInteger addr) {
@@ -246,7 +235,7 @@ public final class Bogon {
             List<String> head = splitFields(a.substring(0, run));
             List<String> tail = splitFields(a.substring(run + 2));
             int fill = 8 - head.size() - tail.size();
-            if (fill < 0) {
+            if (fill < 1) {
                 return null;
             }
             field = new ArrayList<>(8);

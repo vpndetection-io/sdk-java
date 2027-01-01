@@ -25,6 +25,20 @@ class MalformedAddressTest {
         assertEquals(ErrorKind.BAD_REQUEST, e.kind(), target);
     }
 
+    @Test
+    void aDoubleColonMustStandForAtLeastOneGroup() {
+        StubHttpClient http = StubHttpClient.of(Map.of());
+        try (VPNDetection client = clientOn(http)) {
+            for (String text : List.of("0:0:0:0::0:0:0:1", "fe80:0:0:0::0:0:0:1%eth0",
+                    "0:0:0:0:0::ffff:10.0.0.1", "0:0:0:0:0::ffff:8.8.8.8")) {
+                assertFalse(Bogon.isBogon(text), text);
+                assertRefused(client, text);
+            }
+            assertTrue(http.calls.isEmpty(), http.calls.toString());
+        }
+        assertTrue(Bogon.isBogon("0:0:0::0:0:0:1"));
+    }
+
     // The reader's field split drops the empty field a lone colon leaves, so "::1:" read as ::1 and
     // was answered locally as a bogon: no lookup, and no error for the caller to see.
     @Test
