@@ -11,12 +11,12 @@ Decide about a visitor from Java: a VPN, a proxy, Tor, a relay or a server, with
 <dependency>
     <groupId>io.vpndetection</groupId>
     <artifactId>vpndetection</artifactId>
-    <version>7.1.0</version>
+    <version>7.2.0</version>
 </dependency>
 ```
 
 ```groovy
-implementation 'io.vpndetection:vpndetection:7.1.0'
+implementation 'io.vpndetection:vpndetection:7.2.0'
 ```
 
 It runs on Java 17 and newer, over the JDK's own `java.net.http`, and brings Jackson and Caffeine with it. It needs Jackson 2.16 or newer, which Spring Boot 3.3 and newer manage; on an older Spring Boot, raise its `jackson-bom.version` property, or building the client throws `NoClassDefFoundError`.
@@ -113,7 +113,7 @@ In Spring Boot, take the [starter](https://docs.vpndetection.io/sdks/spring-boot
 Lucee and BoxLang run on the JVM, so a CFML page can use this library as it is. Lucee fetches it by its Maven coordinates, and one client in the `application` scope serves every request:
 
 ```cfml
-application.vpndetection = createObject("java", "io.vpndetection.VPNDetection", {maven: ["io.vpndetection:vpndetection:7.1.0"]})
+application.vpndetection = createObject("java", "io.vpndetection.VPNDetection", {maven: ["io.vpndetection:vpndetection:7.2.0"]})
     .builder()
     .apiKey(server.system.environment.VPNDETECTION_API_KEY)
     .build();

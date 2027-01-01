@@ -2,10 +2,11 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 6.2.2 are described by their release commits.
 
-## Unreleased
+## 7.2.0 - 2027-01-01
 
 ### Features
 
+- Recognize more crawlers when `allowBots` is on, including Pingbreak and Statusdrift ([`3476b9e`](https://github.com/vpndetection-io/sdk-java/commit/3476b9e6877ddfefd253cb71116f633f900c7870))
 - Middleware: recognize three more crawlers ([`a108077`](https://github.com/vpndetection-io/sdk-java/commit/a108077528fde9bb3e150d5b5a4c05df4e17cea7))
 - Lookups: say how a residential or mobile proxy matched ([`025ea01`](https://github.com/vpndetection-io/sdk-java/commit/025ea01d6703d997608a95da8ea6919eb773649b))
 - Middleware: recognize five more crawlers ([`6127028`](https://github.com/vpndetection-io/sdk-java/commit/6127028aec4495dd869e5b5df7eea88b4f4f0d6b))
@@ -35,6 +36,9 @@ What each release changed for you, newest first. Each line is a commit's summary
 
 ### Fixes
 
+- Ignore `false` and empty alternatives in a block rule, reject an empty list of rules and let a null map clear an earlier rule ([`5662776`](https://github.com/vpndetection-io/sdk-java/commit/5662776c8932b5a338178e92d2e96045adbfbfee))
+- Reject an IPv6 address with eight groups and a double colon ([`3f463b3`](https://github.com/vpndetection-io/sdk-java/commit/3f463b36d2a8c627929e44a44c558e07086ff12c))
+- Read a forwarded IPv4 address and port enclosed in one pair of brackets ([`f113a67`](https://github.com/vpndetection-io/sdk-java/commit/f113a671064478fc83493176a98c06851f65ba63))
 - isBogon: an IPv4 address with a leading zero is no address, so no bogon ([`4784d5d`](https://github.com/vpndetection-io/sdk-java/commit/4784d5d017a58b7b3ac3f60bff369a53fe93929f))
 - Batches: refuse a user agent too long for a request once, sending nothing ([`7552943`](https://github.com/vpndetection-io/sdk-java/commit/7552943375cad9667d479857a5a83e047814ae0e))
 - Send a lone surrogate in a user agent as U+FFFD ([`b030711`](https://github.com/vpndetection-io/sdk-java/commit/b03071190dd3e4a0c4085fe38efe0a78c76f6768))
