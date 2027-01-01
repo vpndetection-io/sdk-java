@@ -36,6 +36,7 @@ What each release changed for you, newest first. Each line is a commit's summary
 
 ### Fixes
 
+- Reject `NaN` in a block rule, including inside a list of alternatives ([`00f3174`](https://github.com/vpndetection-io/sdk-java/commit/00f3174fbc45c64c37eabb19a80c8eda2ae48b7f))
 - Ignore `false` and empty alternatives in a block rule, reject an empty list of rules and let a null map clear an earlier rule ([`5662776`](https://github.com/vpndetection-io/sdk-java/commit/5662776c8932b5a338178e92d2e96045adbfbfee))
 - Reject an IPv6 address with eight groups and a double colon ([`3f463b3`](https://github.com/vpndetection-io/sdk-java/commit/3f463b36d2a8c627929e44a44c558e07086ff12c))
 - Read a forwarded IPv4 address and port enclosed in one pair of brackets ([`f113a67`](https://github.com/vpndetection-io/sdk-java/commit/f113a671064478fc83493176a98c06851f65ba63))
