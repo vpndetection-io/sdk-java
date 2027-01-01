@@ -181,6 +181,9 @@ public final class Condition {
             for (Object entry : anyOf) {
                 refuseUnusableTerms(entry, path);
             }
+        } else if (condition instanceof Number number && Double.isNaN(number.doubleValue())) {
+            throw new IllegalArgumentException(
+                    "vpndetection: block condition " + path + " is NaN, which no answer can match");
         } else if (condition != null && !(condition instanceof Boolean || condition instanceof String
                 || condition instanceof Number || isApiValue(condition))) {
             throw new IllegalArgumentException(

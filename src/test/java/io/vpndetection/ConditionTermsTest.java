@@ -46,6 +46,19 @@ class ConditionTermsTest {
                 "is_vpn", true, "is_tor", false))));
     }
 
+    @Test
+    void aNaNValueCannotMatchAnAnswer() {
+        for (Object value : List.of(Double.NaN, List.of(1, Float.NaN))) {
+            Options<String> options = new Options<String>().apiKey("k")
+                    .blockCondition(Map.of("asn", Map.of("asn", value)));
+            var error = assertThrows(IllegalArgumentException.class, () -> new Core<>(options, ip -> ip));
+            assertTrue(error.getMessage().contains("asn.asn"), error::getMessage);
+        }
+        Options<String> valid = new Options<String>().apiKey("k")
+                .blockCondition(Map.of("asn", Map.of("asn", 9009)));
+        assertTrue(new Core<>(valid, ip -> ip).isBlocking());
+    }
+
     // Every public visitor's answer carries no is_bogon here, which is not a member a plan leaves out.
     @Test
     void aConditionOnIsBogonMatchesABogonAndNoPublicAddress() {
