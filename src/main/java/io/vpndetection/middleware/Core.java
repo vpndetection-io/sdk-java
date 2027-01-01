@@ -297,9 +297,21 @@ public final class Core<R> {
             if (close < 0 || (close != text.length() - 1 && !PORT.matcher(text.substring(close + 1)).matches())) {
                 return text;
             }
-            String v6 = text.substring(1, close);
-            return v6.indexOf(':') < 0 ? text : CrawlerAgents.unmapped(v6);
+            String inside = text.substring(1, close);
+            int colon = inside.indexOf(':');
+            if (colon < 0) {
+                return text;
+            }
+            // Spring can bracket an IPv4 address and its port together.
+            if (close == text.length() - 1 && colon == inside.lastIndexOf(':')) {
+                return withoutIpv4Port(inside);
+            }
+            return CrawlerAgents.unmapped(inside);
         }
+        return withoutIpv4Port(text);
+    }
+
+    private static String withoutIpv4Port(String text) {
         int colon = text.indexOf(':');
         boolean ported = colon > 0 && DOTTED_QUAD.matcher(text.substring(0, colon)).matches()
                 && PORT.matcher(text.substring(colon)).matches();
